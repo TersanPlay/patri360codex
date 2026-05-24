@@ -1,0 +1,24 @@
+{
+  "name": "patrimonio360",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @patrimonio360/api\" \"npm run dev -w @patrimonio360/web\"",
+    "dev:api": "npm run dev -w @patrimonio360/api",
+    "dev:web": "npm run dev -w @patrimonio360/web",
+    "build": "npm run build -w @patrimonio360/api && npm run build -w @patrimonio360/web",
+    "test": "npm run test -w @patrimonio360/api",
+    "db:push": "npm run db:push -w @patrimonio360/api",
+    "db:seed": "npm run db:seed -w @patrimonio360/api",
+    "setup": "npm install && npm run db:push && npm run db:seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "playwright": "^1.60.0"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+*.log
+.codex-*.log
+output/
+apps/api/prisma/dev.db
+apps/api/prisma/dev.db-journal
+apps/api/uploads/*
+!apps/api/uploads/.gitkeep
+apps/web/dist

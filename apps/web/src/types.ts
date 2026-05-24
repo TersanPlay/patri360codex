@@ -1,0 +1,169 @@
+export type Role = "ADMIN" | "GESTOR" | "USUARIO";
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  position?: string | null;
+  phone?: string | null;
+  active?: boolean;
+  mfaEnabled?: boolean;
+};
+
+export type PermissionGroup = {
+  role: Role;
+  permissions: string[];
+};
+
+export type Department = {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  manager?: string | null;
+  location?: string | null;
+  description?: string | null;
+  active: boolean;
+  _count?: { assets: number };
+  stats?: {
+    total: number;
+    active: number;
+    maintenance: number;
+    retired: number;
+    totalValue: number;
+  };
+};
+
+export type AssetFile = {
+  id: string;
+  kind: string;
+  filename: string;
+  url: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+};
+
+export type Movement = {
+  id: string;
+  type: string;
+  reason: string;
+  notes?: string | null;
+  createdAt: string;
+  fromDepartment?: Department | null;
+  toDepartment?: Department | null;
+  user?: { name: string; email?: string };
+  asset?: Asset;
+};
+
+export type TransferRequest = {
+  id: string;
+  assetId: string;
+  requestedById: string;
+  reviewedById?: string | null;
+  fromDepartmentId?: string | null;
+  toDepartmentId: string;
+  reason: string;
+  notes?: string | null;
+  status: "PENDENTE" | "APROVADA" | "REJEITADA" | "CANCELADA";
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  asset: Asset;
+  requestedBy: Pick<User, "id" | "name" | "email">;
+  reviewedBy?: Pick<User, "id" | "name" | "email"> | null;
+  fromDepartment?: Department | null;
+  toDepartment: Department;
+};
+
+export type MaintenanceFile = {
+  id: string;
+  filename: string;
+  url: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+};
+
+export type Maintenance = {
+  id: string;
+  assetId: string;
+  type: string;
+  urgency: string;
+  status: string;
+  cost: number;
+  dueDate?: string | null;
+  technician?: string | null;
+  description: string;
+  resolution?: string | null;
+  completedAt?: string | null;
+  completedById?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  asset?: Asset;
+  files?: MaintenanceFile[];
+};
+
+export type Asset = {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description?: string | null;
+  status: string;
+  conservation: string;
+  value: number;
+  acquisitionDate?: string | null;
+  serialNumber?: string | null;
+  supplier?: string | null;
+  location?: string | null;
+  notes?: string | null;
+  departmentId: string;
+  department: Department;
+  files?: AssetFile[];
+  movements?: Movement[];
+  maintenances?: Maintenance[];
+};
+
+export type InventoryItem = {
+  id: string;
+  situation: string;
+  comment?: string | null;
+  checkedAt?: string | null;
+  asset: Asset;
+};
+
+export type Inventory = {
+  id: string;
+  name: string;
+  status: string;
+  notes?: string | null;
+  progress: { total: number; checked: number; percent: number };
+  items: InventoryItem[];
+};
+
+export type GeneratedReport = {
+  id: string;
+  type: string;
+  format: string;
+  filename: string;
+  createdAt: string;
+  user?: { name: string };
+};
+
+export type Setting = {
+  id: string;
+  section: string;
+  key: string;
+  value: string;
+};
+
+export type SearchResult = {
+  type: "asset" | "department" | "maintenance" | "transfer";
+  id: string;
+  title: string;
+  subtitle: string;
+  href: string;
+};

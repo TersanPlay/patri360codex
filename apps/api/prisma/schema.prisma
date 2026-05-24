@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String        @id @default(cuid())
+  name        String
+  document    String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  users       User[]
+  departments Department[]
+  assets      Asset[]
+  settings    Setting[]
+  auditLogs   AuditLog[]
+}
+
+model User {
+  id             String            @id @default(cuid())
+  tenantId       String
+  name           String
+  email          String            @unique
+  passwordHash   String
+  role           String            @default("USUARIO")
+  position       String?
+  phone          String?
+  active         Boolean           @default(true)
+  mfaEnabled     Boolean           @default(false)
+  mfaSecret      String?
+  mfaConfirmedAt DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+  movements      Movement[]
+  inventories    Inventory[]
+  generatedReports GeneratedReport[]
+  auditLogs      AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+  requestedTransfers TransferRequest[] @relation("TransferRequestedBy")
+  reviewedTransfers  TransferRequest[] @relation("TransferReviewedBy")
+  completedMaintenances Maintenance[] @relation("MaintenanceCompletedBy")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Department {
+  id          String     @id @default(cuid())
+  tenantId    String
+  name        String
+  code        String
+  type        String
+  manager     String?
+  location    String?
+  description String?
+  active      Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  assets      Asset[]
+  movementsFrom Movement[] @relation("MovementFromDepartment")
+  movementsTo   Movement[] @relation("MovementToDepartment")
+  transferRequestsFrom TransferRequest[] @relation("TransferFromDepartment")
+  transferRequestsTo   TransferRequest[] @relation("TransferToDepartment")
+
+  @@unique([tenantId, code])
+}
+
+model Asset {
+  id              String        @id @default(cuid())
+  tenantId        String
+  departmentId    String
+  code            String        @unique
+  name            String
+  category        String
+  description     String?
+  status          String        @default("ATIVO")
+  conservation    String        @default("BOM")
+  value           Float         @default(0)
+  acquisitionDate DateTime?
+  serialNumber    String?
+  supplier        String?
+  location        String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
+  department      Department    @relation(fields: [departmentId], references: [id])
+  files           AssetFile[]
+  movements       Movement[]
+  transferRequests TransferRequest[]
+  maintenances    Maintenance[]
+  inventoryItems  InventoryItem[]
+}
+
+model AssetFile {
+  id        String   @id @default(cuid())
+  assetId   String
+  kind      String
+  filename  String
+  url       String
+  mimeType  String
+  size      Int
+  createdAt DateTime @default(now())
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model Movement {
+  id                 String      @id @default(cuid())
+  assetId            String
+  userId             String
+  fromDepartmentId   String?
+  toDepartmentId     String?
+  type               String      @default("TRANSFERENCIA")
+  reason             String
+  notes              String?
+  createdAt          DateTime    @default(now())
+  asset              Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  user               User        @relation(fields: [userId], references: [id])
+  fromDepartment     Department? @relation("MovementFromDepartment", fields: [fromDepartmentId], references: [id])
+  toDepartment       Department? @relation("MovementToDepartment", fields: [toDepartmentId], references: [id])
+}
+
+model TransferRequest {
+  id                 String      @id @default(cuid())
+  tenantId           String
+  assetId            String
+  requestedById      String
+  reviewedById       String?
+  fromDepartmentId   String?
+  toDepartmentId     String
+  reason             String
+  notes              String?
+  status             String      @default("PENDENTE")
+  reviewedAt         DateTime?
+  reviewNotes        String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  asset              Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  requestedBy        User        @relation("TransferRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy         User?       @relation("TransferReviewedBy", fields: [reviewedById], references: [id])
+  fromDepartment     Department? @relation("TransferFromDepartment", fields: [fromDepartmentId], references: [id])
+  toDepartment       Department  @relation("TransferToDepartment", fields: [toDepartmentId], references: [id])
+}
+
+model Maintenance {
+  id          String   @id @default(cuid())
+  assetId     String
+  type        String
+  urgency     String
+  status      String   @default("ABERTA")
+  cost        Float    @default(0)
+  dueDate     DateTime?
+  technician  String?
+  description String
+  resolution  String?
+  completedAt DateTime?
+  completedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  completedBy User?    @relation("MaintenanceCompletedBy", fields: [completedById], references: [id])
+  files       MaintenanceFile[]
+}
+
+model MaintenanceFile {
+  id            String      @id @default(cuid())
+  maintenanceId String
+  filename      String
+  url           String
+  mimeType      String
+  size          Int
+  createdAt     DateTime    @default(now())
+  maintenance   Maintenance @relation(fields: [maintenanceId], references: [id], onDelete: Cascade)
+}
+
+model Inventory {
+  id                String          @id @default(cuid())
+  tenantId          String
+  name              String
+  status            String          @default("EM_ANDAMENTO")
+  responsibleUserId String
+  startDate         DateTime        @default(now())
+  endDate           DateTime?
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  responsible       User            @relation(fields: [responsibleUserId], references: [id])
+  items             InventoryItem[]
+}
+
+model InventoryItem {
+  id          String    @id @default(cuid())
+  inventoryId String
+  assetId     String
+  situation   String    @default("NAO_CONFERIDO")
+  comment     String?
+  checkedAt   DateTime?
+  inventory   Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  asset       Asset     @relation(fields: [assetId], references: [id])
+
+  @@unique([inventoryId, assetId])
+}
+
+model GeneratedReport {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  type      String
+  format    String
+  filters   String?
+  filename  String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  tenantId  String
+  section   String
+  key       String
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, section, key])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  String?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
+}
