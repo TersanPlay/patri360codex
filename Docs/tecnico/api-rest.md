@@ -1,0 +1,55 @@
+# API REST
+
+A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/api`.
+
+## Rotas Publicas
+
+- `GET /health`: verifica status da API.
+- `POST /auth/login`: login com email e senha.
+- `POST /auth/mfa/verify-login`: segunda etapa de login MFA.
+- `POST /auth/password-reset/request`: gera token local de reset.
+- `POST /auth/password-reset/confirm`: confirma reset com token.
+
+## Rotas Autenticadas
+
+- `POST /auth/logout`
+- `GET /auth/me`
+- `POST /auth/mfa/setup`
+- `POST /auth/mfa/confirm`
+- `POST /auth/mfa/disable`
+- `GET /dashboard`
+- `GET /search?q=...`
+- `GET|POST|PUT|DELETE /departments`
+- `GET|POST|PUT|DELETE /assets`
+- `GET|POST|PUT /maintenance`
+- `GET|POST /transfers`
+- `GET|POST /inventories`
+- `GET|POST /qr`
+- `GET|POST /reports`
+- `GET|PUT /settings`
+- `GET /audit`
+- `GET|POST|PUT|PATCH /users`
+- `GET /permissions`
+
+## Uploads
+
+- `POST /assets/:id/upload`: recebe ate 8 arquivos, limite de 8 MB por arquivo.
+- `POST /maintenance/:id/upload`: recebe ate 8 arquivos, limite de 8 MB por arquivo.
+
+Os arquivos sao gravados em `uploads/bens/{tenantId}/{assetId}` ou `uploads/manutencoes/{tenantId}/{maintenanceId}`.
+
+## RBAC
+
+O middleware `requireRole` controla acoes restritas. Exemplos:
+
+- Criar/editar bens: Admin e Gestor.
+- Baixar bem: Admin.
+- Criar/editar departamentos: Admin e Gestor.
+- Excluir logicamente departamento: Admin.
+- Aprovar/rejeitar transferencias: Admin e Gestor.
+- Salvar configuracoes: Admin.
+- Auditoria: Admin e Gestor.
+
+## Auditoria
+
+Acoes importantes chamam `auditLog`, incluindo login/logout, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.

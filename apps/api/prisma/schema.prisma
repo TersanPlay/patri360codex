@@ -207,6 +207,10 @@ model InventoryItem {
   assetId     String
   situation   String    @default("NAO_CONFERIDO")
   comment     String?
+  operationalConditions String?
+  physicalConditions String?
+  administrativeConditions String?
+  technicalComplements String?
   checkedAt   DateTime?
   inventory   Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
   asset       Asset     @relation(fields: [assetId], references: [id])

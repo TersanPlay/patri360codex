@@ -131,6 +131,10 @@ export type InventoryItem = {
   id: string;
   situation: string;
   comment?: string | null;
+  operationalConditions: string[];
+  physicalConditions: string[];
+  administrativeConditions: string[];
+  technicalComplements: string[];
   checkedAt?: string | null;
   asset: Asset;
 };
@@ -139,7 +143,10 @@ export type Inventory = {
   id: string;
   name: string;
   status: string;
+  startDate?: string;
+  endDate?: string | null;
   notes?: string | null;
+  responsible?: Pick<User, "id" | "name" | "email">;
   progress: { total: number; checked: number; percent: number };
   items: InventoryItem[];
 };
@@ -158,6 +165,16 @@ export type Setting = {
   section: string;
   key: string;
   value: string;
+};
+
+export type AuditLog = {
+  id: string;
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  metadata?: string | null;
+  createdAt: string;
+  user?: Pick<User, "name" | "email"> | null;
 };
 
 export type SearchResult = {

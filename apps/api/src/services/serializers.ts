@@ -31,6 +31,34 @@ export type InventoryWithItems = Inventory & {
   items: (InventoryItem & { asset: Asset & { department: Department } })[];
 };
 
+function parseList(value: string | null) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function serializeInventoryItem<T extends InventoryItem>(item: T) {
+  return {
+    ...item,
+    operationalConditions: parseList(item.operationalConditions),
+    physicalConditions: parseList(item.physicalConditions),
+    administrativeConditions: parseList(item.administrativeConditions),
+    technicalComplements: parseList(item.technicalComplements)
+  };
+}
+
+export function serializeInventory(inventory: InventoryWithItems) {
+  return {
+    ...inventory,
+    items: inventory.items.map(serializeInventoryItem),
+    progress: inventoryProgress(inventory)
+  };
+}
+
 export function inventoryProgress(inventory: InventoryWithItems) {
   const total = inventory.items.length;
   const checked = inventory.items.filter((item) => item.situation !== "NAO_CONFERIDO").length;

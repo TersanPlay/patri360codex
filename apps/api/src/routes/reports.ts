@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
+import { serializeInventory, type InventoryWithItems } from "../services/serializers.js";
 
 export const reportsRouter = Router();
 
@@ -36,11 +37,12 @@ async function collectReportData(tenantId: string, type: string) {
   }
 
   if (type === "inventory") {
-    return prisma.inventory.findMany({
+    const inventories = (await prisma.inventory.findMany({
       where: { tenantId },
-      include: { items: true },
+      include: { items: { include: { asset: { include: { department: true } } } } },
       orderBy: { createdAt: "desc" }
-    });
+    })) as InventoryWithItems[];
+    return inventories.map(serializeInventory);
   }
 
   if (type === "transfers") {

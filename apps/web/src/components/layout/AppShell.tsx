@@ -1,8 +1,12 @@
 import {
   BarChart3,
+  Bell,
   Boxes,
   Building2,
+  ChevronDown,
+  CircleHelp,
   FileBarChart,
+  History,
   Home,
   LogOut,
   Menu,
@@ -15,10 +19,11 @@ import {
   Stethoscope,
   X
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { clsx } from "clsx";
 import { useAuth } from "../../context/AuthContext";
+import { useSettings } from "../../context/SettingsContext";
 import { api } from "../../lib/api";
 import type { SearchResult } from "../../types";
 import { Button } from "../ui/Button";
@@ -32,16 +37,37 @@ const navItems = [
   { to: "/app/manutencoes", label: "Manutencoes", icon: Stethoscope },
   { to: "/app/inventarios", label: "Inventarios", icon: ShieldCheck },
   { to: "/app/relatorios", label: "Relatorios", icon: FileBarChart },
+  { to: "/app/auditoria", label: "Auditoria", icon: History },
   { to: "/app/usuarios", label: "Usuarios", icon: Shield },
   { to: "/app/configuracoes", label: "Configuracoes", icon: Settings }
 ];
 
+const roleLabels = {
+  ADMIN: "Administrador",
+  GESTOR: "Gestor",
+  USUARIO: "Usuario"
+};
+
+function userInitials(name?: string | null) {
+  const parts = (name ?? "Usuario").trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "U";
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  return `${first}${last}`.toUpperCase();
+}
+
 export function AppShell() {
   const [open, setOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const { user, logout } = useAuth();
+  const { getSetting } = useSettings();
   const navigate = useNavigate();
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const organizationName = getSetting("perfil", "orgao", "Patrimônio360");
+  const managementUnit = getSetting("perfil", "unidadeGestora", "controle publico");
+  const roleLabel = user?.role ? roleLabels[user.role] : "Usuario";
+  const notificationCount = 3;
 
   useEffect(() => {
     const term = query.trim();
@@ -57,6 +83,17 @@ export function AppShell() {
     return () => window.clearTimeout(timeout);
   }, [query]);
 
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!userMenuRef.current?.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
   const handleLogout = async () => {
     await logout();
     navigate("/");
@@ -70,8 +107,8 @@ export function AppShell() {
             <BarChart3 className="h-5 w-5" />
           </span>
           <span>
-            <strong className="block text-lg text-graphite">Patrimônio360</strong>
-            <span className="font-mono text-[11px] uppercase text-muted">controle publico</span>
+            <strong className="block max-w-[190px] truncate text-lg text-graphite">{organizationName}</strong>
+            <span className="block max-w-[190px] truncate font-mono text-[11px] uppercase text-muted">{managementUnit}</span>
           </span>
         </NavLink>
         <button className="rounded-md p-2 text-muted lg:hidden" onClick={() => setOpen(false)} aria-label="Fechar menu">
@@ -168,8 +205,72 @@ export function AppShell() {
               </div>
               <Button variant="secondary" size="sm" onClick={() => navigate("/app/bens/novo")}>
                 <Boxes className="h-4 w-4" />
-                Novo bem
+                <span className="hidden sm:inline">Novo bem</span>
               </Button>
+              <div className="hidden items-center gap-2 sm:flex">
+                <button
+                  type="button"
+                  className="relative flex h-9 w-9 items-center justify-center rounded-md border border-line bg-white/80 text-muted transition hover:border-civic hover:text-civic focus:outline-none focus:ring-2 focus:ring-[#0f766e]/15"
+                  aria-label="Notificacoes"
+                >
+                  <Bell className="h-4 w-4" />
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2db589] px-1 font-mono text-[10px] font-semibold text-white shadow-tight">
+                    {notificationCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-md border border-line bg-white/80 text-muted transition hover:border-civic hover:text-civic focus:outline-none focus:ring-2 focus:ring-[#0f766e]/15"
+                  aria-label="Ajuda"
+                >
+                  <CircleHelp className="h-4 w-4" />
+                </button>
+              </div>
+              <div ref={userMenuRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((current) => !current)}
+                  className="flex h-11 items-center gap-2 rounded-md border border-line bg-white/82 px-2.5 text-left transition hover:border-civic hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/15"
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-civic/20 bg-[#eef7f4] font-mono text-[11px] font-semibold text-civic">
+                    {userInitials(user?.name)}
+                  </span>
+                  <span className="hidden min-w-0 xl:block">
+                    <span className="block max-w-32 truncate text-sm font-semibold leading-4 text-graphite">{user?.name ?? "Usuario"}</span>
+                    <span className="block font-mono text-[10px] uppercase text-muted">{roleLabel}</span>
+                  </span>
+                  <ChevronDown className={clsx("h-4 w-4 text-muted transition", userMenuOpen && "rotate-180 text-civic")} />
+                </button>
+                {userMenuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-12 z-50 w-56 rounded-md border border-line bg-[#fdfdfd] p-2 shadow-glass"
+                  >
+                    <div className="mb-2 rounded-md border border-line bg-white px-3 py-2">
+                      <p className="truncate text-sm font-semibold text-graphite">{user?.name ?? "Usuario"}</p>
+                      <p className="truncate font-mono text-[11px] text-muted">{user?.email}</p>
+                    </div>
+                    <Link
+                      to="/app/configuracoes"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="block rounded-md px-3 py-2 font-mono text-[11px] uppercase text-muted transition hover:bg-[#eef7f4] hover:text-graphite"
+                    >
+                      Perfil e configuracoes
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="mt-1 block w-full rounded-md px-3 py-2 text-left font-mono text-[11px] uppercase text-danger transition hover:bg-danger/10"
+                    >
+                      Sair
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </header>
           <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8">

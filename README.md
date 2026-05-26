@@ -26,6 +26,20 @@ Usuários de seed:
 - Gestor: `gestor@patri360.local` / `Gestor123!`
 - Usuário: `usuario@patri360.local` / `Usuario123!`
 
+
+or create a new repository on the command line
+echo "# patri360codex" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/TersanPlay/patri360codex.git
+git push -u origin main
+…or push an existing repository from the command line
+git remote add origin https://github.com/TersanPlay/patri360codex.git
+git branch -M main
+git push -u origin main
+
 ## Scripts úteis
 
 ```bash

@@ -244,6 +244,14 @@ async function main() {
           assetId: asset.id,
           situation: index < 2 ? "LOCALIZADO" : "NAO_CONFERIDO",
           comment: index < 2 ? "Conferido por etiqueta QR." : undefined,
+          operationalConditions:
+            index === 0 ? JSON.stringify(["EM_USO", "FUNCIONANDO_NORMALMENTE", "USO_EXCLUSIVO"]) : undefined,
+          physicalConditions:
+            index === 0 ? JSON.stringify(["BOM_ESTADO", "ETIQUETA_ILEGIVEL"]) : undefined,
+          administrativeConditions:
+            index === 0 ? JSON.stringify(["LOCALIZADO_SETOR_CORRETO", "SEM_TERMO_RESPONSABILIDADE"]) : undefined,
+          technicalComplements:
+            index === 0 ? JSON.stringify(["ACESSORIOS_COMPLETOS", "PATRIMONIO_ATUALIZADO"]) : undefined,
           checkedAt: index < 2 ? new Date() : undefined
         }))
       }

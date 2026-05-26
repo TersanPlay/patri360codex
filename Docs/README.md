@@ -1,0 +1,31 @@
+# Documentacao Patrimonio360
+
+Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use este indice como ponto de entrada para entender o produto, manter os modulos e orientar novas implementacoes.
+
+## Visao Geral
+
+- [Arquitetura do sistema](tecnico/arquitetura.md)
+- [Execucao local e scripts](tecnico/execucao-local.md)
+- [Modelo de dados](tecnico/modelo-de-dados.md)
+- [API REST](tecnico/api-rest.md)
+- [Frontend e UX](tecnico/frontend-ux.md)
+- [Modelo para novos documentos de modulo](modelo-de-modulo.md)
+
+## Modulos
+
+- [Dashboard principal](modulos/dashboard.md)
+- [Autenticacao e usuarios](modulos/autenticacao-usuarios.md)
+- [Departamentos](modulos/departamentos.md)
+- [Bens patrimoniais](modulos/bens-patrimoniais.md)
+- [Bens por departamento](modulos/bens-por-departamento.md)
+- [QR Codes](modulos/qr-codes.md)
+- [Transferencias](modulos/transferencias.md)
+- [Manutencoes](modulos/manutencoes.md)
+- [Inventarios](modulos/inventarios.md)
+- [Relatorios](modulos/relatorios.md)
+- [Configuracoes e auditoria](modulos/configuracoes-auditoria.md)
+- [Landing page institucional](modulos/landing-page.md)
+
+## Como Manter
+
+Ao alterar um modulo, atualize o arquivo correspondente em `Docs/modulos`. Ao alterar schema, rotas, autenticacao, comandos ou arquitetura, atualize tambem os documentos em `Docs/tecnico`.

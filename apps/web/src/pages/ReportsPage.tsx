@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button";
 import { Field } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
+import { useSettings } from "../context/SettingsContext";
 import { api, dateLabel, downloadText } from "../lib/api";
 import type { GeneratedReport } from "../types";
 
@@ -19,6 +20,7 @@ const reportTypes = [
 ];
 
 export function ReportsPage() {
+  const { getSetting } = useSettings();
   const [type, setType] = useState("assets");
   const [format, setFormat] = useState("PDF");
   const [history, setHistory] = useState<GeneratedReport[]>([]);
@@ -32,6 +34,11 @@ export function ReportsPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    const configuredFormat = getSetting("sistema", "formatoRelatorio", "PDF");
+    setFormat(configuredFormat === "XLS" ? "XLSX" : configuredFormat);
+  }, [getSetting]);
 
   const generate = async () => {
     const response = await api<{ title: string; report: GeneratedReport; rows: Record<string, unknown>[] }>("/api/reports/generate", {

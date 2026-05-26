@@ -9,13 +9,15 @@ export function CustomSelect({
   onChange,
   options,
   placeholder = "Selecionar",
-  className
+  className,
+  disabled = false
 }: {
   value: string;
   onChange: (value: string) => void;
   options: SelectOption[];
   placeholder?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -33,13 +35,14 @@ export function CustomSelect({
     <div ref={ref} className={clsx("relative", className)}>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className="flex h-11 w-full items-center justify-between rounded-md border border-line bg-white/85 px-3 font-mono text-sm text-graphite shadow-[inset_0_1px_0_rgba(255,255,255,.8)] transition hover:border-civic focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/10"
+        className="flex h-11 w-full items-center justify-between rounded-md border border-line bg-white/85 px-3 font-mono text-sm text-graphite shadow-[inset_0_1px_0_rgba(255,255,255,.8)] transition hover:border-civic focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/10 disabled:cursor-not-allowed disabled:opacity-70"
       >
         <span className={selected ? "" : "text-muted"}>{selected?.label ?? placeholder}</span>
         <ChevronDown className={clsx("h-4 w-4 transition", open && "rotate-180")} />
       </button>
-      {open ? (
+      {open && !disabled ? (
         <div className="absolute z-30 mt-2 max-h-64 w-full overflow-auto rounded-md border border-line bg-white/95 p-1 shadow-glass backdrop-blur-xl">
           {options.map((option) => (
             <button

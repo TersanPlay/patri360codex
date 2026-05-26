@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
+import { AuditPage } from "./pages/AuditPage";
 import { AssetDetailPage } from "./pages/AssetDetailPage";
 import { AssetWizardPage } from "./pages/AssetWizardPage";
 import { AssetsPage } from "./pages/AssetsPage";
@@ -42,6 +43,7 @@ export function App() {
         <Route path="manutencoes" element={<MaintenancePage />} />
         <Route path="inventarios" element={<InventoriesPage />} />
         <Route path="relatorios" element={<ReportsPage />} />
+        <Route path="auditoria" element={<AuditPage />} />
         <Route path="usuarios" element={<UsersPage />} />
         <Route path="configuracoes" element={<SettingsPage />} />
       </Route>

@@ -8,6 +8,7 @@ import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
 import { assetInclude } from "../services/serializers.js";
+import { getSettingValue } from "../services/settings.js";
 
 export const assetsRouter = Router();
 
@@ -36,10 +37,15 @@ function parseDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-async function generateAssetCode() {
+async function generateAssetCode(tenantId: string) {
+  const configuredPrefix = (await getSettingValue(tenantId, "sistema", "codigoPrefixo")) ?? "PAT";
+  const prefix = configuredPrefix
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8) || "PAT";
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
-    const code = `PAT-${new Date().getFullYear()}-${suffix}`;
+    const code = `${prefix}-${new Date().getFullYear()}-${suffix}`;
     const existing = await prisma.asset.findUnique({ where: { code }, select: { id: true } });
     if (!existing) return code;
   }
@@ -116,7 +122,7 @@ assetsRouter.post(
   "/",
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
-    const code = req.body.code?.trim() || (await generateAssetCode());
+    const code = req.body.code?.trim() || (await generateAssetCode(req.user!.tenantId));
     const existingCode = await prisma.asset.findUnique({ where: { code }, select: { id: true } });
     if (existingCode) {
       res.status(409).json({ error: "Codigo patrimonial ja cadastrado." });

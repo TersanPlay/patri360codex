@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { Boxes, Building2, Clock3, Plus, QrCode, ShieldAlert, Shuffle } from "lucide-react";
+import { Boxes, Building2, Plus, QrCode, ShieldAlert, Shuffle } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Badge } from "../components/ui/Badge";
+import { DepartmentDistributionCard } from "../components/dashboard/DepartmentDistributionCard";
+import { InventoryProgressCard } from "../components/dashboard/InventoryProgressCard";
+import { MaintenanceQueueCard } from "../components/dashboard/MaintenanceQueueCard";
+import { RecentMovementsCard } from "../components/dashboard/RecentMovementsCard";
 import { Button } from "../components/ui/Button";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { Skeleton } from "../components/ui/Skeleton";
-import { api, currency, dateLabel } from "../lib/api";
+import { api } from "../lib/api";
 
 type Dashboard = {
   metrics: {
@@ -18,13 +21,41 @@ type Dashboard = {
   departmentDistribution: { id: string; name: string; type: string; count: number }[];
   recentMovements: {
     id: string;
+    type: string;
     createdAt: string;
     reason: string;
+    notes?: string | null;
     asset: { id: string; name: string; code: string };
+    fromDepartment?: { name: string } | null;
     toDepartment?: { name: string } | null;
     user: { name: string };
   }[];
-  inventories: { id: string; name: string; status: string; total: number; checked: number; percent: number }[];
+  maintenanceQueue: {
+    id: string;
+    type: string;
+    urgency: string;
+    status: string;
+    cost: number;
+    dueDate?: string | null;
+    technician?: string | null;
+    description: string;
+    createdAt?: string;
+    asset?: {
+      id: string;
+      code: string;
+      name: string;
+      department?: { name: string } | null;
+    };
+  }[];
+  inventories: {
+    id: string;
+    name: string;
+    status: string;
+    total: number;
+    checked: number;
+    percent: number;
+    departments: { id: string; name: string; total: number; checked: number; percent: number }[];
+  }[];
 };
 
 export function DashboardPage() {
@@ -75,8 +106,6 @@ export function DashboardPage() {
     { label: "Manutencoes urgentes", value: data.metrics.urgentMaintenances, icon: ShieldAlert }
   ];
 
-  const maxDepartment = Math.max(...data.departmentDistribution.map((department) => department.count), 1);
-
   return (
     <>
       <SectionHeader
@@ -120,61 +149,16 @@ export function DashboardPage() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-        <Panel className="p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Bens por departamento</h2>
-            <Badge tone="success">{currency(data.metrics.totalValue)}</Badge>
-          </div>
-          <div className="space-y-4">
-            {data.departmentDistribution.map((department) => (
-              <Link key={department.id} to={`/app/departamentos/${department.id}/bens`} className="block rounded-md border border-line bg-white/62 p-3 transition hover:border-civic">
-                <div className="mb-2 flex items-center justify-between gap-4">
-                  <span className="font-medium">{department.name}</span>
-                  <span className="font-mono text-xs text-muted">{department.count} bens</span>
-                </div>
-                <div className="h-2 rounded bg-[#e8efed]">
-                  <div className="h-2 rounded bg-civic" style={{ width: `${(department.count / maxDepartment) * 100}%` }} />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel className="p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Movimentacoes recentes</h2>
-            <Clock3 className="h-5 w-5 text-civic" />
-          </div>
-          <div className="space-y-3">
-            {data.recentMovements.map((movement) => (
-              <div key={movement.id} className="rounded-md border border-line bg-white/62 p-3">
-                <Link to={`/app/bens/${movement.asset.id}`} className="font-semibold text-graphite hover:text-civic">
-                  {movement.asset.code} · {movement.asset.name}
-                </Link>
-                <p className="mt-1 text-sm text-muted">{movement.reason}</p>
-                <p className="mt-2 font-mono text-[11px] uppercase text-muted">
-                  {dateLabel(movement.createdAt)} · {movement.user.name}
-                </p>
-              </div>
-            ))}
-          </div>
-        </Panel>
+        <div className="grid gap-4">
+          <DepartmentDistributionCard departments={data.departmentDistribution} />
+          <MaintenanceQueueCard items={data.maintenanceQueue} />
+        </div>
+        <RecentMovementsCard movements={data.recentMovements} />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {data.inventories.map((inventory) => (
-          <Panel key={inventory.id} className="p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">{inventory.name}</h3>
-              <Badge tone={inventory.percent > 70 ? "success" : "warning"}>{inventory.percent}%</Badge>
-            </div>
-            <div className="h-2 rounded bg-[#e8efed]">
-              <div className="h-2 rounded bg-civic" style={{ width: `${inventory.percent}%` }} />
-            </div>
-            <p className="mt-3 font-mono text-xs uppercase text-muted">
-              {inventory.checked} de {inventory.total} itens conferidos
-            </p>
-          </Panel>
+          <InventoryProgressCard key={inventory.id} inventory={inventory} />
         ))}
       </div>
     </>

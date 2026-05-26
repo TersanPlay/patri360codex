@@ -46,10 +46,35 @@ describe("Patrimonio360 API", () => {
     expect(users.status).toBe(200);
     expect(users.body.data.some((item: { role: string }) => item.role === "ADMIN")).toBe(true);
 
+    const settings = await agent.get("/api/settings");
+    expect(settings.status).toBe(200);
+    expect(settings.body.data.some((item: { section: string; key: string }) => item.section === "sistema" && item.key === "codigoPrefixo")).toBe(true);
+
+    const savedSettings = await agent.put("/api/settings").send({
+      items: [
+        { section: "sistema", key: "codigoPrefixo", value: "P360" },
+        { section: "aparencia", key: "densidade", value: "compacta" }
+      ]
+    });
+    expect(savedSettings.status).toBe(200);
+
     const assets = await agent.get("/api/assets");
     const departments = await agent.get("/api/departments");
     const asset = assets.body.data[0];
     const destination = departments.body.data.find((department: { id: string }) => department.id !== asset.departmentId);
+
+    const prefixedAsset = await agent.post("/api/assets").send({
+      departmentId: departments.body.data[0].id,
+      name: "Bem automatizado com prefixo",
+      category: "Teste",
+      value: 1
+    });
+    expect(prefixedAsset.status).toBe(201);
+    expect(prefixedAsset.body.data.code).toMatch(/^P360-\d{4}-/);
+
+    const audit = await agent.get("/api/audit?action=UPDATE&entity=Setting");
+    expect(audit.status).toBe(200);
+    expect(audit.body.data.some((item: { entity: string }) => item.entity === "Setting")).toBe(true);
 
     const transfer = await agent.post("/api/transfers").send({
       assetId: asset.id,
@@ -87,5 +112,58 @@ describe("Patrimonio360 API", () => {
     });
     expect(closed.status).toBe(200);
     expect(closed.body.data.status).toBe("CONCLUIDA");
+  });
+
+  it("checks inventory items with expanded physical conditions", async () => {
+    const agent = request.agent(app);
+    const login = await agent.post("/api/auth/login").send({
+      email: "admin@patri360.local",
+      password: "Admin123!"
+    });
+    expect(login.status).toBe(200);
+
+    const departments = await agent.get("/api/departments");
+    const administracao = departments.body.data.find((department: { name: string }) => department.name === "Administracao Geral");
+    expect(administracao).toBeTruthy();
+
+    const createdInventory = await agent.post("/api/inventories").send({
+      name: "Inventario automatizado - Administracao Geral",
+      departmentId: administracao.id
+    });
+    expect(createdInventory.status).toBe(201);
+    expect(createdInventory.body.data.items.length).toBeGreaterThan(0);
+    const inventory = createdInventory.body.data;
+    const item = inventory.items[0];
+
+    const localized = await agent.post(`/api/inventories/${inventory.id}/items/${item.id}/check`).send({
+      situation: "LOCALIZADO",
+      operationalConditions: ["EM_USO", "FUNCIONANDO_NORMALMENTE"],
+      physicalConditions: ["BOM_ESTADO", "ETIQUETA_ILEGIVEL"],
+      administrativeConditions: ["LOCALIZADO_SETOR_CORRETO"],
+      technicalComplements: ["ACESSORIOS_COMPLETOS"],
+      comment: "Conferencia expandida automatizada"
+    });
+    expect(localized.status).toBe(200);
+    expect(localized.body.data.operationalConditions).toContain("EM_USO");
+    expect(localized.body.data.physicalConditions).toContain("ETIQUETA_ILEGIVEL");
+
+    const inAnalysis = await agent.post(`/api/inventories/${inventory.id}/items/${item.id}/check`).send({
+      situation: "EM_ANALISE",
+      operationalConditions: ["EM_USO"],
+      comment: "Em analise sem painel complementar"
+    });
+    expect(inAnalysis.status).toBe(200);
+    expect(inAnalysis.body.data.operationalConditions).toEqual([]);
+
+    const invalid = await agent.post(`/api/inventories/${inventory.id}/items/${item.id}/check`).send({
+      situation: "LOCALIZADO",
+      physicalConditions: ["OPCAO_INEXISTENTE"]
+    });
+    expect(invalid.status).toBe(400);
+
+    const finished = await agent.post(`/api/inventories/${inventory.id}/finish`);
+    expect(finished.status).toBe(200);
+    expect(finished.body.data.status).toBe("CONCLUIDO");
+    expect(finished.body.data.endDate).toBeTruthy();
   });
 });

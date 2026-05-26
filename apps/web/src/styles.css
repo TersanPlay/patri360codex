@@ -3,8 +3,10 @@
 @tailwind utilities;
 
 :root {
+  --app-bg: #fdfdfd;
+  --app-accent: #0f766e;
   color: #18201f;
-  background: #fdfdfd;
+  background: var(--app-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -27,7 +29,7 @@ body {
   background:
     radial-gradient(circle at 18% 0%, rgba(15, 118, 110, 0.08), transparent 26rem),
     radial-gradient(circle at 90% 8%, rgba(183, 121, 31, 0.07), transparent 22rem),
-    #fdfdfd;
+    var(--app-bg);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -49,11 +51,59 @@ button {
   backdrop-filter: blur(20px);
 }
 
+.bg-paper {
+  background-color: var(--app-bg) !important;
+}
+
+.bg-civic {
+  background-color: var(--app-accent) !important;
+}
+
+.text-civic {
+  color: var(--app-accent) !important;
+}
+
+.border-civic {
+  border-color: var(--app-accent) !important;
+}
+
+.focus\:border-civic:focus {
+  border-color: var(--app-accent) !important;
+}
+
+.focus\:ring-civic\/10:focus {
+  --tw-ring-color: color-mix(in srgb, var(--app-accent) 10%, transparent) !important;
+}
+
+body[data-density="compacta"] .glass-panel {
+  box-shadow: 0 10px 30px rgba(24, 32, 31, 0.06);
+}
+
+body[data-density="compacta"] .glass-panel.p-5 {
+  padding: 1rem;
+}
+
+body[data-density="compacta"] .h-11 {
+  height: 2.35rem;
+}
+
+body[data-density="espacosa"] .glass-panel {
+  box-shadow: 0 24px 70px rgba(24, 32, 31, 0.09);
+}
+
+body[data-density="espacosa"] .glass-panel.p-5 {
+  padding: 1.5rem;
+}
+
+body[data-technical-font="inativo"] .font-mono {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
+}
+
 .technical-grid {
   background-image:
     linear-gradient(rgba(15, 118, 110, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(15, 118, 110, 0.06) 1px, transparent 1px);
-  background-size: 34px 34px;
+  background-size: 1024px 740px;
 }
 
 .focus-ring {

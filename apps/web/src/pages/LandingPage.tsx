@@ -12,7 +12,7 @@ const features = [
 
 export function LandingPage() {
   return (
-    <main className="min-h-screen overflow-hidden bg-paper text-graphite">
+    <main className="overflow-hidden bg-paper text-graphite">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
         <Link to="/" className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-md bg-civic text-white">

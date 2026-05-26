@@ -7,6 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Field } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
+import { useSettings } from "../context/SettingsContext";
 import { Skeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
 import type { Asset } from "../types";
@@ -31,7 +32,21 @@ const templateMap = {
   a4: { width: 90, height: 54, qr: 38, columns: 2, rows: 5 }
 };
 
+function templateFromSetting(value: string): keyof typeof templateMap {
+  if (value === "40mm") return "small";
+  if (value === "80mm") return "large";
+  if (value === "a4") return "a4";
+  return "medium";
+}
+
+function qrSizeFromSetting(value: string) {
+  if (value === "40mm") return "180";
+  if (value === "80mm" || value === "a4") return "420";
+  return "260";
+}
+
 export function QRCodesPage() {
+  const { getSetting } = useSettings();
   const [searchParams] = useSearchParams();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -39,6 +54,12 @@ export function QRCodesPage() {
   const [template, setTemplate] = useState<keyof typeof templateMap>("medium");
   const [batch, setBatch] = useState<BatchQr[]>([]);
   const [loadingBatch, setLoadingBatch] = useState(false);
+
+  useEffect(() => {
+    const configuredTemplate = getSetting("sistema", "etiquetaPadrao", "60mm");
+    setTemplate(templateFromSetting(configuredTemplate));
+    setSize(qrSizeFromSetting(configuredTemplate));
+  }, [getSetting]);
 
   useEffect(() => {
     const assetFromUrl = searchParams.get("assetId") ?? "";
