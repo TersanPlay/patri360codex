@@ -38,6 +38,7 @@ export type Department = {
 export type AssetFile = {
   id: string;
   kind: string;
+  category?: string | null;
   filename: string;
   url: string;
   mimeType: string;
@@ -118,6 +119,9 @@ export type Asset = {
   acquisitionDate?: string | null;
   serialNumber?: string | null;
   supplier?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  responsible?: string | null;
   location?: string | null;
   notes?: string | null;
   departmentId: string;

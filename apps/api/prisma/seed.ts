@@ -101,7 +101,10 @@ async function main() {
         conservation: "OTIMO",
         serialNumber: "DL-9F21-BR",
         supplier: "Dell Brasil",
-        location: "Bancada tecnica"
+        location: "Bancada tecnica",
+        brand: "Dell",
+        model: "Latitude 5440",
+        responsible: "Rita Araujo"
       },
       {
         code: "PAT-2026-0002",
@@ -112,7 +115,10 @@ async function main() {
         conservation: "BOM",
         serialNumber: "MOV-4421",
         supplier: "Moveis Institucionais",
-        location: "Sala principal"
+        location: "Sala principal",
+        brand: "Moveis Institucionais",
+        model: "Executiva L 160",
+        responsible: "Carlos Vieira"
       },
       {
         code: "PAT-2026-0003",
@@ -123,7 +129,10 @@ async function main() {
         conservation: "REGULAR",
         serialNumber: "EP-7712",
         supplier: "TechGov",
-        location: "Sala de reuniao"
+        location: "Sala de reuniao",
+        brand: "Epson",
+        model: "PowerLite E20",
+        responsible: "Ana Martins"
       },
       {
         code: "PAT-2026-0004",
@@ -134,7 +143,10 @@ async function main() {
         conservation: "BOM",
         serialNumber: "ARQ-009",
         supplier: "Arquivo Forte",
-        location: "Modulo 2"
+        location: "Modulo 2",
+        brand: "Arquivo Forte",
+        model: "Deslizante AF-12",
+        responsible: "Helena Nunes"
       },
       {
         code: "PAT-2026-0005",
@@ -145,7 +157,10 @@ async function main() {
         conservation: "BOM",
         serialNumber: "HP-GOV-404",
         supplier: "HP Parceiro Publico",
-        location: "Balcao de atendimento"
+        location: "Balcao de atendimento",
+        brand: "HP",
+        model: "LaserJet Pro M428",
+        responsible: "Marcos Lima"
       }
     ].map((item) =>
       prisma.asset.create({
@@ -162,7 +177,10 @@ async function main() {
           acquisitionDate: new Date("2025-02-10T12:00:00.000Z"),
           serialNumber: item.serialNumber,
           supplier: item.supplier,
-          location: item.location
+          location: item.location,
+          brand: item.brand,
+          model: item.model,
+          responsible: item.responsible
         }
       })
     )

@@ -1,81 +1,92 @@
-import { ArrowRight, Boxes, FileCheck2, QrCode, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Boxes, FileCheck2, QrCode, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 
 const features = [
-  { icon: Boxes, title: "Bens em ciclo completo", text: "Cadastro, fotos, documentos, historico e filtros avancados em um fluxo unico." },
-  { icon: QrCode, title: "Etiquetas QR", text: "Geracao, download e impressao para conferencia rapida em campo." },
-  { icon: ShieldCheck, title: "Inventario fisico", text: "Conferencia mobile-friendly com oito situacoes por item e progresso em tempo real." },
-  { icon: FileCheck2, title: "Relatorios reais", text: "Exportacoes em PDF, Excel e CSV com historico de emissao e auditoria." }
+  { icon: Boxes, title: "Bens em ciclo completo", text: "Cadastro, fotos, documentos, histórico e filtros avançados em um fluxo único." },
+  { icon: QrCode, title: "Etiquetas QR", text: "Geração, download e impressão para conferência rápida em campo." },
+  { icon: ShieldCheck, title: "Inventário físico", text: "Conferência mobile-friendly com oito situações por item e progresso em tempo real." },
+  { icon: FileCheck2, title: "Relatórios reais", text: "Exportações em PDF, Excel e CSV com histórico de emissão e auditoria." }
+];
+
+const heroSignals = [
+  { icon: ShieldCheck, label: "RBAC" },
+  { icon: QrCode, label: "QR patrimonial" },
+  { icon: FileCheck2, label: "Auditoria completa" }
 ];
 
 export function LandingPage() {
   return (
     <main className="overflow-hidden bg-paper text-graphite">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
-        <Link to="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-civic text-white">
-            <Boxes className="h-5 w-5" />
-          </span>
-          <span className="text-lg font-semibold">Patrimônio360</span>
-        </Link>
-        <nav className="hidden items-center gap-7 font-mono text-xs uppercase text-muted md:flex">
-          <a href="#recursos">Recursos</a>
-          <a href="#beneficios">Beneficios</a>
-          <a href="#conformidade">Conformidade</a>
-          <a href="#contato">Contato</a>
-        </nav>
-        <Link to="/login">
-          <Button size="sm">
-            Acessar
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </Link>
-      </header>
+      <section className="relative isolate min-h-[calc(100svh-36px)] overflow-hidden bg-paper">
+        <img
+          src="/hero-patrimonio360.png"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-45"
+        />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#fdfdfd_0%,rgba(253,253,253,0.94)_35%,rgba(253,253,253,0.72)_63%,rgba(253,253,253,0.36)_100%)]" />
+        <div className="absolute inset-0 -z-10 technical-grid opacity-45" />
 
-      <section className="relative mx-auto grid min-h-[calc(100vh-80px)] max-w-7xl items-center gap-8 px-5 pb-16 pt-6 lg:grid-cols-[0.9fr_1.1fr]">
-        <div className="relative z-10 max-w-2xl">
-          <h1 className="text-4xl font-semibold leading-tight text-graphite sm:text-6xl">
-            Gestão inteligente de bens públicos.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-8 text-muted">
-            Controle patrimonial, transferências, manutenções, inventários físicos e relatórios em uma experiência
-            institucional clara, auditável e pronta para a rotina da administração pública.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link to="/login">
-              <Button>
-                Acessar demonstracao
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
-            <a href="#recursos">
-              <Button variant="secondary">Ver recursos</Button>
-            </a>
-          </div>
-          <div className="mt-10 grid max-w-lg grid-cols-3 gap-3">
-            {["RBAC", "QR", "Auditoria"].map((item) => (
-              <div key={item} className="rounded-md border border-line bg-white/70 p-3 font-mono text-xs uppercase text-muted shadow-tight">
-                <Sparkles className="mb-3 h-4 w-4 text-civic" />
-                {item}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="relative min-h-[440px]">
-          <div className="absolute inset-0 technical-grid rounded-md opacity-60" />
-          <img
-            src="/hero-patrimonio360.png"
-            alt="Prateleiras e caixas organizadas para controle patrimonial"
-            className="absolute inset-0 h-full w-full rounded-md object-cover object-center"
-          />
-          <div className="absolute bottom-5 left-5 right-5 grid gap-3 sm:grid-cols-3">
-            {["Inventario 72%", "Manutencao alta", "5 departamentos"].map((label) => (
-              <div key={label} className="rounded-md border border-white/80 bg-white/70 p-3 font-mono text-xs text-graphite shadow-glass backdrop-blur">
-                {label}
-              </div>
-            ))}
+        <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 text-graphite">
+          <Link to="/" className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-md bg-civic text-white shadow-tight">
+              <Boxes className="h-5 w-5" />
+            </span>
+            <span className="text-lg font-semibold">Patrimônio360</span>
+          </Link>
+          <nav className="hidden items-center gap-7 font-mono text-xs uppercase text-muted md:flex">
+            <a className="transition hover:text-graphite" href="#recursos">Recursos</a>
+            <a className="transition hover:text-graphite" href="#beneficios">Benefícios</a>
+            <a className="transition hover:text-graphite" href="#conformidade">Conformidade</a>
+            <a className="transition hover:text-graphite" href="#contato">Contato</a>
+          </nav>
+          <Link to="/login">
+            <Button size="sm">
+              Acessar
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </header>
+
+        <div className="mx-auto flex max-w-7xl px-5 pb-16 pt-[12vh] sm:pt-[16vh]">
+          <div className="max-w-2xl text-left">
+            <div className="mb-7 inline-flex items-center gap-2 rounded-md border border-line bg-white/76 px-3 py-2 font-mono text-xs uppercase text-muted shadow-tight backdrop-blur-xl">
+              <Boxes className="h-4 w-4 text-civic" />
+              Controle público
+            </div>
+            <h1 className="max-w-3xl text-4xl font-semibold leading-[1.04] text-graphite sm:text-6xl lg:text-7xl">
+              Gestão inteligente de bens públicos.
+            </h1>
+            <p className="mt-6 max-w-2xl text-base leading-8 text-muted sm:text-xl">
+              Controle patrimonial, transferências, manutenções, inventários físicos e relatórios em uma experiência
+              institucional clara, auditável e pronta para a rotina da administração pública.
+            </p>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <Link to="/login">
+                <Button>
+                  Acessar demonstração
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              <a href="#recursos">
+                <Button variant="secondary">
+                  Ver recursos
+                </Button>
+              </a>
+            </div>
+            <div className="mt-9 flex flex-wrap items-center gap-x-8 gap-y-3 font-mono text-xs uppercase text-muted">
+              {heroSignals.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <span key={item.label} className="inline-flex items-center gap-2">
+                    <Icon className="h-4 w-4 text-civic" />
+                    {item.label}
+                  </span>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
@@ -103,7 +114,7 @@ export function LandingPage() {
 
       <section id="beneficios" className="border-y border-line/80 bg-white/52 py-16">
         <div className="mx-auto grid max-w-7xl gap-6 px-5 lg:grid-cols-3">
-          {["Reduz perdas e divergencias", "Acelera prestacao de contas", "Padroniza rotinas por perfil"].map((item) => (
+          {["Reduz perdas e divergências", "Acelera prestação de contas", "Padroniza rotinas por perfil"].map((item) => (
             <div key={item} className="font-mono text-sm uppercase text-graphite">
               <span className="mb-4 block h-px w-16 bg-civic" />
               {item}
@@ -115,8 +126,8 @@ export function LandingPage() {
       <section id="conformidade" className="mx-auto grid max-w-7xl gap-6 px-5 py-16 lg:grid-cols-[1fr_1.2fr]">
         <h2 className="text-3xl font-semibold">Conformidade legal com rastreabilidade de ponta a ponta.</h2>
         <p className="text-base leading-8 text-muted">
-          Cada transferencia, manutencao, conferencia de inventario e relatorio gerado alimenta um log de auditoria.
-          O resultado e uma trilha clara para controle interno, transparência e tomada de decisao.
+          Cada transferência, manutenção, conferência de inventário e relatório gerado alimenta um log de auditoria.
+          O resultado é uma trilha clara para controle interno, transparência e tomada de decisão.
         </p>
       </section>
 

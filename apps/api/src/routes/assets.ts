@@ -26,7 +26,7 @@ const upload = multer({
       callback(null, `${Date.now()}-${safeName}`);
     }
   }),
-  limits: { fileSize: 8 * 1024 * 1024 }
+  limits: { fileSize: 10 * 1024 * 1024 }
 });
 
 assetsRouter.use(requireAuth);
@@ -35,6 +35,55 @@ function parseDate(value: unknown) {
   if (!value || typeof value !== "string") return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function parseEditableDate(value: unknown) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") {
+    throw Object.assign(new Error("Data de aquisicao invalida."), { status: 400 });
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw Object.assign(new Error("Data de aquisicao invalida."), { status: 400 });
+  }
+  return date;
+}
+
+function requiredText(value: unknown, label: string) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw Object.assign(new Error(`${label} e obrigatorio.`), { status: 400 });
+  }
+  return value.trim();
+}
+
+function optionalText(value: unknown) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") return String(value);
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function parseAssetValue(value: unknown) {
+  const numericValue = typeof value === "string" && value.trim() === "" ? Number.NaN : Number(value);
+  if (!Number.isFinite(numericValue) || numericValue < 0) {
+    throw Object.assign(new Error("Valor patrimonial invalido."), { status: 400 });
+  }
+  return numericValue;
+}
+
+const assetFileCategories = new Set(["FOTO", "NOTA_FISCAL", "TERMO_RESPONSABILIDADE", "MANUAL", "GARANTIA", "LAUDO_TECNICO", "OUTROS"]);
+
+function bodyList(value: unknown) {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") return [value];
+  return [];
+}
+
+function normalizeFileCategory(value: unknown, fallback: string) {
+  const category = typeof value === "string" ? value.toUpperCase() : "";
+  return assetFileCategories.has(category) ? category : fallback;
 }
 
 async function generateAssetCode(tenantId: string) {
@@ -101,7 +150,10 @@ assetsRouter.get(
                 { name: { contains: search } },
                 { code: { contains: search } },
                 { category: { contains: search } },
-                { serialNumber: { contains: search } }
+                { serialNumber: { contains: search } },
+                { brand: { contains: search } },
+                { model: { contains: search } },
+                { responsible: { contains: search } }
               ]
             }
           : {})
@@ -142,6 +194,9 @@ assetsRouter.post(
         acquisitionDate: parseDate(req.body.acquisitionDate),
         serialNumber: req.body.serialNumber,
         supplier: req.body.supplier,
+        brand: req.body.brand,
+        model: req.body.model,
+        responsible: req.body.responsible,
         location: req.body.location,
         notes: req.body.notes
       },
@@ -194,22 +249,54 @@ assetsRouter.put(
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
+    const currentAsset = await prisma.asset.findFirst({
+      where: { id, tenantId: req.user!.tenantId },
+      select: { id: true, code: true }
+    });
+    if (!currentAsset) {
+      res.status(404).json({ error: "Bem nao encontrado." });
+      return;
+    }
+
+    const departmentId = requiredText(req.body.departmentId, "Departamento");
+    const department = await prisma.department.findFirst({
+      where: { id: departmentId, tenantId: req.user!.tenantId },
+      select: { id: true }
+    });
+    if (!department) {
+      res.status(404).json({ error: "Departamento nao encontrado para este orgao." });
+      return;
+    }
+
+    const code = requiredText(req.body.code, "Codigo patrimonial");
+    if (code !== currentAsset.code) {
+      const duplicatedCode = await prisma.asset.findUnique({ where: { code }, select: { id: true } });
+      if (duplicatedCode && duplicatedCode.id !== currentAsset.id) {
+        res.status(409).json({ error: "Codigo patrimonial ja cadastrado." });
+        return;
+      }
+    }
+
+    const acquisitionDate = parseEditableDate(req.body.acquisitionDate);
     const asset = await prisma.asset.update({
       where: { id },
       data: {
-        departmentId: req.body.departmentId,
-        code: req.body.code,
-        name: req.body.name,
-        category: req.body.category,
-        description: req.body.description,
-        status: req.body.status,
-        conservation: req.body.conservation,
-        value: Number(req.body.value ?? 0),
-        acquisitionDate: parseDate(req.body.acquisitionDate),
-        serialNumber: req.body.serialNumber,
-        supplier: req.body.supplier,
-        location: req.body.location,
-        notes: req.body.notes
+        departmentId,
+        code,
+        name: requiredText(req.body.name, "Nome do bem"),
+        category: requiredText(req.body.category, "Categoria"),
+        description: optionalText(req.body.description),
+        status: requiredText(req.body.status, "Status"),
+        conservation: requiredText(req.body.conservation, "Conservacao"),
+        value: parseAssetValue(req.body.value),
+        acquisitionDate,
+        serialNumber: optionalText(req.body.serialNumber),
+        supplier: optionalText(req.body.supplier),
+        brand: optionalText(req.body.brand),
+        model: optionalText(req.body.model),
+        responsible: optionalText(req.body.responsible),
+        location: optionalText(req.body.location),
+        notes: optionalText(req.body.notes)
       },
       include: assetInclude()
     });
@@ -238,14 +325,20 @@ assetsRouter.post(
       return;
     }
 
-    const files = (req.files as Express.Multer.File[]).map((file) => ({
-      assetId: asset.id,
-      kind: file.mimetype.startsWith("image/") ? "FOTO" : "DOCUMENTO",
-      filename: file.originalname,
-      url: `/uploads/bens/${req.user!.tenantId}/${asset.id}/${file.filename}`,
-      mimeType: file.mimetype,
-      size: file.size
-    }));
+    const categories = bodyList(req.body.categories ?? req.body.category);
+    const files = (req.files as Express.Multer.File[]).map((file, index) => {
+      const fallbackCategory = file.mimetype.startsWith("image/") ? "FOTO" : "OUTROS";
+      const category = normalizeFileCategory(categories[index], fallbackCategory);
+      return {
+        assetId: asset.id,
+        kind: category === "FOTO" ? "FOTO" : "DOCUMENTO",
+        category,
+        filename: file.originalname,
+        url: `/uploads/bens/${req.user!.tenantId}/${asset.id}/${file.filename}`,
+        mimeType: file.mimetype,
+        size: file.size
+      };
+    });
 
     await prisma.assetFile.createMany({ data: files });
 

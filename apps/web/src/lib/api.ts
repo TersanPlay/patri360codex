@@ -28,9 +28,14 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   return payload as T;
 }
 
-export async function uploadAssetFiles(assetId: string, files: FileList) {
+export async function uploadAssetFiles(assetId: string, files: FileList | File[], categories?: string[]) {
   const form = new FormData();
-  Array.from(files).forEach((file) => form.append("files", file));
+  Array.from(files).forEach((file, index) => {
+    form.append("files", file);
+    if (categories?.[index]) {
+      form.append("categories", categories[index]);
+    }
+  });
   return api(`/api/assets/${assetId}/upload`, {
     method: "POST",
     body: form

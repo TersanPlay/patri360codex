@@ -67,10 +67,97 @@ describe("Patrimonio360 API", () => {
       departmentId: departments.body.data[0].id,
       name: "Bem automatizado com prefixo",
       category: "Teste",
-      value: 1
+      value: 1,
+      brand: "Marca Teste",
+      model: "Modelo Teste",
+      responsible: "Responsavel Teste"
     });
     expect(prefixedAsset.status).toBe(201);
     expect(prefixedAsset.body.data.code).toMatch(/^P360-\d{4}-/);
+    expect(prefixedAsset.body.data.brand).toBe("Marca Teste");
+    expect(prefixedAsset.body.data.model).toBe("Modelo Teste");
+    expect(prefixedAsset.body.data.responsible).toBe("Responsavel Teste");
+
+    const categorizedUpload = await agent
+      .post(`/api/assets/${prefixedAsset.body.data.id}/upload`)
+      .field("categories", "NOTA_FISCAL")
+      .attach("files", Buffer.from("documento fiscal de teste"), {
+        filename: "nota-fiscal-teste.pdf",
+        contentType: "application/pdf"
+      });
+    expect(categorizedUpload.status).toBe(201);
+    expect(categorizedUpload.body.data.files[0].category).toBe("NOTA_FISCAL");
+
+    const editablePayload = {
+      departmentId: departments.body.data[0].id,
+      code: prefixedAsset.body.data.code,
+      name: "Bem automatizado editado",
+      category: "Categoria personalizada",
+      description: "Descricao editada no teste",
+      status: "ATIVO",
+      conservation: "EXCELENTE",
+      value: 123.45,
+      acquisitionDate: "2024-01-10",
+      serialNumber: "SERIE-EDITADA",
+      supplier: "Fornecedor Editado",
+      brand: "Marca Editada",
+      model: "Modelo Editado",
+      responsible: "Responsavel Editado",
+      location: "Localizacao Editada",
+      notes: "Observacao editada"
+    };
+
+    const editedAsset = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send(editablePayload);
+    expect(editedAsset.status).toBe(200);
+    expect(editedAsset.body.data.name).toBe("Bem automatizado editado");
+    expect(editedAsset.body.data.category).toBe("Categoria personalizada");
+    expect(editedAsset.body.data.brand).toBe("Marca Editada");
+    expect(editedAsset.body.data.model).toBe("Modelo Editado");
+    expect(editedAsset.body.data.responsible).toBe("Responsavel Editado");
+    expect(editedAsset.body.data.location).toBe("Localizacao Editada");
+    expect(editedAsset.body.data.acquisitionDate).toBeTruthy();
+
+    const clearedAsset = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
+      ...editablePayload,
+      acquisitionDate: null,
+      description: "",
+      serialNumber: "",
+      supplier: "",
+      brand: "",
+      model: "",
+      responsible: "",
+      location: "",
+      notes: ""
+    });
+    expect(clearedAsset.status).toBe(200);
+    expect(clearedAsset.body.data.acquisitionDate).toBeNull();
+    expect(clearedAsset.body.data.brand).toBeNull();
+    expect(clearedAsset.body.data.model).toBeNull();
+    expect(clearedAsset.body.data.responsible).toBeNull();
+
+    const duplicatedAssetCode = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
+      ...editablePayload,
+      code: asset.code
+    });
+    expect(duplicatedAssetCode.status).toBe(409);
+
+    const invalidAssetValue = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
+      ...editablePayload,
+      value: ""
+    });
+    expect(invalidAssetValue.status).toBe(400);
+
+    const invalidAssetDate = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
+      ...editablePayload,
+      acquisitionDate: "data-invalida"
+    });
+    expect(invalidAssetDate.status).toBe(400);
+
+    const invalidAssetDepartment = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
+      ...editablePayload,
+      departmentId: "departamento-inexistente"
+    });
+    expect(invalidAssetDepartment.status).toBe(404);
 
     const audit = await agent.get("/api/audit?action=UPDATE&entity=Setting");
     expect(audit.status).toBe(200);

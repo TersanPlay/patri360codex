@@ -21,7 +21,15 @@ searchRouter.get(
       prisma.asset.findMany({
         where: {
           tenantId,
-          OR: [{ name: { contains: q } }, { code: { contains: q } }, { category: { contains: q } }, { serialNumber: { contains: q } }]
+          OR: [
+            { name: { contains: q } },
+            { code: { contains: q } },
+            { category: { contains: q } },
+            { serialNumber: { contains: q } },
+            { brand: { contains: q } },
+            { model: { contains: q } },
+            { responsible: { contains: q } }
+          ]
         },
         include: { department: true },
         take: 8,

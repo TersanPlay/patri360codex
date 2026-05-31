@@ -18,7 +18,7 @@ export function assetInclude() {
 
 export type AssetWithRelations = Asset & {
   department: Department;
-  files: { id: string; kind: string; filename: string; url: string; mimeType: string; size: number; createdAt: Date }[];
+  files: { id: string; kind: string; category: string | null; filename: string; url: string; mimeType: string; size: number; createdAt: Date }[];
   movements: (Movement & {
     fromDepartment: Department | null;
     toDepartment: Department | null;

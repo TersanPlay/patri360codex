@@ -92,6 +92,9 @@ model Asset {
   acquisitionDate DateTime?
   serialNumber    String?
   supplier        String?
+  brand           String?
+  model           String?
+  responsible     String?
   location        String?
   notes           String?
   createdAt       DateTime      @default(now())
@@ -109,6 +112,7 @@ model AssetFile {
   id        String   @id @default(cuid())
   assetId   String
   kind      String
+  category  String?
   filename  String
   url       String
   mimeType  String
