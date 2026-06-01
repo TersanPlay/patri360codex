@@ -22,13 +22,17 @@ Gerar e manter historico de relatorios operacionais do patrimonio.
 
 - Historico de relatorios gerados.
 - Geracao por tipo.
-- Download em PDF.
-- Download em CSV.
-- Exportacao tipo Excel pelo frontend quando disponivel na UI.
+- Filtros avancados por busca, periodo, departamento, status, categoria, conservacao, urgencia, anexos, acao e entidade, conforme o tipo.
+- Previa formatada na UI com resumo, colunas oficiais e ate 60 linhas visiveis.
+- Download em PDF institucional gerado no backend.
+- Download em CSV gerado no backend.
+- Exportacao Excel `.xlsx` real gerada no backend.
+- Historico baixa novamente o arquivo no mesmo formato registrado.
 
 ## API
 
 - `GET /api/reports`
+- `GET /api/reports/options`
 - `POST /api/reports/generate`
 - `GET /api/reports/:id/download`
 
@@ -39,9 +43,9 @@ Gerar e manter historico de relatorios operacionais do patrimonio.
 - `Department`
 - `Maintenance`
 - `Inventory`
-- `Movement`
+- `TransferRequest`
 - `AuditLog`
 
 ## Pontos de Atencao
 
-O PDF do backend lista dados serializados em formato simples. Melhorias futuras podem incluir templates por tipo de relatorio, tabelas formatadas e filtros avancados persistidos.
+O modulo ja gera arquivos reais por backend. Melhorias futuras podem incluir brasao/assinaturas oficiais, numeracao por orgao e agendamento automatico de relatorios.

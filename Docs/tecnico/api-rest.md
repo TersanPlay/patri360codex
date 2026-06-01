@@ -5,6 +5,7 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 ## Rotas Publicas
 
 - `GET /health`: verifica status da API.
+- `POST /contact`: registra mensagem publica da landing page.
 - `POST /auth/login`: login com email e senha.
 - `POST /auth/mfa/verify-login`: segunda etapa de login MFA.
 - `POST /auth/password-reset/request`: gera token local de reset.
@@ -26,6 +27,7 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `GET|POST /inventories`
 - `GET|POST /qr`
 - `GET|POST /reports`
+- `GET /reports/options`
 - `GET|PUT /settings`
 - `GET /audit`
 - `GET|POST|PUT|PATCH /users`
@@ -50,6 +52,12 @@ O middleware `requireRole` controla acoes restritas. Exemplos:
 - Salvar configuracoes: Admin.
 - Auditoria: Admin e Gestor.
 
+## Inventarios
+
+`POST /api/inventories` cria inventarios departamentais. O payload deve enviar `departmentId`; o campo `name`, caso enviado por clientes antigos, e ignorado. A API gera o identificador oficial no formato `DepartamentoSanitizado-NumeroSequencial-DDMMAAAA` e retorna `departmentId`, `department`, `sequence` e `activeDepartmentKey` na resposta.
+
+Cada departamento pode ter apenas um inventario ativo (`EM_ANDAMENTO` ou legado `ATIVO`). Quando ja houver inventario ativo para o departamento, a API retorna `409`. `POST /api/inventories/:id/finish` conclui o ciclo e `POST /api/inventories/:id/cancel` cancela o ciclo; ambos liberam o departamento para nova criacao.
+
 ## Auditoria
 
-Acoes importantes chamam `auditLog`, incluindo login/logout, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.
+Acoes importantes chamam `auditLog`, incluindo login/logout, contato publico, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.

@@ -1,331 +1,218 @@
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { pathToFileURL } from "node:url";
+import { PrismaClient, type Prisma } from "@prisma/client";
+import { loadLocalEnv } from "../src/env.js";
 
-const prisma = new PrismaClient();
+loadLocalEnv();
 
-async function main() {
-  await prisma.auditLog.deleteMany();
-  await prisma.generatedReport.deleteMany();
-  await prisma.setting.deleteMany();
-  await prisma.passwordResetToken.deleteMany();
-  await prisma.inventoryItem.deleteMany();
-  await prisma.inventory.deleteMany();
-  await prisma.maintenanceFile.deleteMany();
-  await prisma.maintenance.deleteMany();
-  await prisma.transferRequest.deleteMany();
-  await prisma.movement.deleteMany();
-  await prisma.assetFile.deleteMany();
-  await prisma.asset.deleteMany();
-  await prisma.department.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.tenant.deleteMany();
+const MIN_BCRYPT_ROUNDS = 12;
+const FORBIDDEN_PASSWORDS = new Set([
+  "admin123!",
+  "gestor123!",
+  "usuario123!",
+  "password",
+  "senha123",
+  "123456",
+  "patrimonio360",
+  "patri360"
+]);
+const FORBIDDEN_EMAIL_PARTS = ["patri360.local", ".local", "teste", "demo", "mock", "example"];
+const FORBIDDEN_TENANT_NAMES = ["camara municipal modelo", "modelo", "demo", "mock", "teste"];
+const FORBIDDEN_DOCUMENTS = ["00.000.000/0001-00", "00000000000000"];
 
-  const tenant = await prisma.tenant.create({
+export type SeedConfig = {
+  tenantName: string;
+  tenantDocument: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+  adminPosition?: string;
+  rotatePassword: boolean;
+  bcryptRounds: number;
+};
+
+type SeedPrisma = PrismaClient | Prisma.TransactionClient;
+
+function seedError(message: string): never {
+  throw new Error(`Seed seguro recusado: ${message}`);
+}
+
+function requiredEnv(env: NodeJS.ProcessEnv, key: string) {
+  const value = env[key]?.trim();
+  if (!value) seedError(`configure ${key}.`);
+  return value;
+}
+
+function normalizeDocument(document: string) {
+  return document.replace(/\D/g, "");
+}
+
+function validateTenant(name: string, document: string) {
+  const normalizedName = name.trim().toLowerCase();
+  const normalizedDocument = normalizeDocument(document);
+
+  if (FORBIDDEN_TENANT_NAMES.some((forbidden) => normalizedName.includes(forbidden))) {
+    seedError("nome do orgao parece placeholder/mock.");
+  }
+
+  if (FORBIDDEN_DOCUMENTS.includes(document.trim()) || FORBIDDEN_DOCUMENTS.includes(normalizedDocument)) {
+    seedError("documento do orgao parece placeholder/mock.");
+  }
+
+  if (normalizedDocument.length < 11) {
+    seedError("SEED_TENANT_DOCUMENT deve conter um documento real do orgao.");
+  }
+}
+
+function validateEmail(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) {
+    seedError("SEED_ADMIN_EMAIL invalido.");
+  }
+
+  if (FORBIDDEN_EMAIL_PARTS.some((part) => normalizedEmail.includes(part))) {
+    seedError("SEED_ADMIN_EMAIL parece email local, teste ou demonstracao.");
+  }
+}
+
+function validatePassword(password: string) {
+  const normalized = password.trim().toLowerCase();
+  const failures: string[] = [];
+
+  if (password.length < 14) failures.push("minimo de 14 caracteres");
+  if (!/[A-Z]/.test(password)) failures.push("letra maiuscula");
+  if (!/[a-z]/.test(password)) failures.push("letra minuscula");
+  if (!/\d/.test(password)) failures.push("numero");
+  if (!/[^A-Za-z0-9]/.test(password)) failures.push("caractere especial");
+  if (/\s/.test(password)) failures.push("sem espacos");
+  if (FORBIDDEN_PASSWORDS.has(normalized)) failures.push("nao usar senha padrao conhecida");
+
+  if (failures.length) {
+    seedError(`SEED_ADMIN_PASSWORD fora da politica: ${failures.join(", ")}.`);
+  }
+}
+
+export function readSeedConfig(env: NodeJS.ProcessEnv = process.env): SeedConfig {
+  const tenantName = requiredEnv(env, "SEED_TENANT_NAME");
+  const tenantDocument = requiredEnv(env, "SEED_TENANT_DOCUMENT");
+  const adminName = requiredEnv(env, "SEED_ADMIN_NAME");
+  const adminEmail = requiredEnv(env, "SEED_ADMIN_EMAIL").toLowerCase();
+  const adminPassword = requiredEnv(env, "SEED_ADMIN_PASSWORD");
+  const adminPosition = env.SEED_ADMIN_POSITION?.trim() || undefined;
+  const rotatePassword = env.SEED_ADMIN_ROTATE_PASSWORD === "true";
+  const bcryptRounds = Number.parseInt(env.SEED_BCRYPT_ROUNDS ?? String(MIN_BCRYPT_ROUNDS), 10);
+
+  validateTenant(tenantName, tenantDocument);
+  validateEmail(adminEmail);
+  validatePassword(adminPassword);
+
+  if (!Number.isInteger(bcryptRounds) || bcryptRounds < MIN_BCRYPT_ROUNDS) {
+    seedError(`SEED_BCRYPT_ROUNDS deve ser >= ${MIN_BCRYPT_ROUNDS}.`);
+  }
+
+  return {
+    tenantName,
+    tenantDocument,
+    adminName,
+    adminEmail,
+    adminPassword,
+    adminPosition,
+    rotatePassword,
+    bcryptRounds
+  };
+}
+
+async function resolveTenant(client: SeedPrisma, config: SeedConfig) {
+  const byDocument = await client.tenant.findMany({ where: { document: config.tenantDocument } });
+  if (byDocument.length > 1) {
+    seedError("mais de um orgao encontrado com SEED_TENANT_DOCUMENT.");
+  }
+  if (byDocument.length === 1) {
+    return byDocument[0];
+  }
+
+  const byName = await client.tenant.findMany({ where: { name: config.tenantName } });
+  if (byName.length > 1) {
+    seedError("mais de um orgao encontrado com SEED_TENANT_NAME.");
+  }
+  if (byName.length === 1) {
+    return client.tenant.update({
+      where: { id: byName[0].id },
+      data: { document: config.tenantDocument }
+    });
+  }
+
+  return client.tenant.create({
     data: {
-      name: "Camara Municipal Modelo",
-      document: "00.000.000/0001-00"
-    }
-  });
-
-  const [adminHash, gestorHash, usuarioHash] = await Promise.all([
-    bcrypt.hash("Admin123!", 10),
-    bcrypt.hash("Gestor123!", 10),
-    bcrypt.hash("Usuario123!", 10)
-  ]);
-
-  const admin = await prisma.user.create({
-    data: {
-      tenantId: tenant.id,
-      name: "Administrador Patri360",
-      email: "admin@patri360.local",
-      passwordHash: adminHash,
-      role: "ADMIN",
-      position: "Controle Patrimonial"
-    }
-  });
-
-  const gestor = await prisma.user.create({
-    data: {
-      tenantId: tenant.id,
-      name: "Gestora de Patrimonio",
-      email: "gestor@patri360.local",
-      passwordHash: gestorHash,
-      role: "GESTOR",
-      position: "Gestao Administrativa"
-    }
-  });
-
-  await prisma.user.create({
-    data: {
-      tenantId: tenant.id,
-      name: "Usuario de Conferencia",
-      email: "usuario@patri360.local",
-      passwordHash: usuarioHash,
-      role: "USUARIO",
-      position: "Conferencia de Inventario"
-    }
-  });
-
-  const departments = await Promise.all(
-    [
-      ["ADM", "Administracao Geral", "DEPARTAMENTO", "Ana Martins", "Bloco A - 1o pavimento"],
-      ["GAB-01", "Gabinete da Presidencia", "GABINETE", "Carlos Vieira", "Bloco Nobre"],
-      ["SALA-TI", "Sala de Tecnologia", "SALA", "Rita Araujo", "Anexo tecnico"],
-      ["SET-COM", "Setor de Compras", "SETOR", "Marcos Lima", "Bloco A - Terreo"],
-      ["ARQ", "Arquivo Legislativo", "DEPARTAMENTO", "Helena Nunes", "Subsolo climatizado"]
-    ].map(([code, name, type, manager, location]) =>
-      prisma.department.create({
-        data: {
-          tenantId: tenant.id,
-          code,
-          name,
-          type,
-          manager,
-          location,
-          description: `Unidade ${name.toLowerCase()} vinculada ao controle patrimonial.`
-        }
-      })
-    )
-  );
-
-  const departmentByCode = new Map(departments.map((department) => [department.code, department]));
-
-  const assets = await Promise.all(
-    [
-      {
-        code: "PAT-2026-0001",
-        name: "Notebook Dell Latitude",
-        category: "Informatica",
-        department: "SALA-TI",
-        value: 6200,
-        conservation: "OTIMO",
-        serialNumber: "DL-9F21-BR",
-        supplier: "Dell Brasil",
-        location: "Bancada tecnica",
-        brand: "Dell",
-        model: "Latitude 5440",
-        responsible: "Rita Araujo"
-      },
-      {
-        code: "PAT-2026-0002",
-        name: "Mesa executiva em L",
-        category: "Mobiliario",
-        department: "GAB-01",
-        value: 2350,
-        conservation: "BOM",
-        serialNumber: "MOV-4421",
-        supplier: "Moveis Institucionais",
-        location: "Sala principal",
-        brand: "Moveis Institucionais",
-        model: "Executiva L 160",
-        responsible: "Carlos Vieira"
-      },
-      {
-        code: "PAT-2026-0003",
-        name: "Projetor Epson PowerLite",
-        category: "Audio e Video",
-        department: "ADM",
-        value: 4100,
-        conservation: "REGULAR",
-        serialNumber: "EP-7712",
-        supplier: "TechGov",
-        location: "Sala de reuniao",
-        brand: "Epson",
-        model: "PowerLite E20",
-        responsible: "Ana Martins"
-      },
-      {
-        code: "PAT-2026-0004",
-        name: "Estante deslizante para arquivo",
-        category: "Arquivo",
-        department: "ARQ",
-        value: 12800,
-        conservation: "BOM",
-        serialNumber: "ARQ-009",
-        supplier: "Arquivo Forte",
-        location: "Modulo 2",
-        brand: "Arquivo Forte",
-        model: "Deslizante AF-12",
-        responsible: "Helena Nunes"
-      },
-      {
-        code: "PAT-2026-0005",
-        name: "Impressora multifuncional",
-        category: "Informatica",
-        department: "SET-COM",
-        value: 3200,
-        conservation: "BOM",
-        serialNumber: "HP-GOV-404",
-        supplier: "HP Parceiro Publico",
-        location: "Balcao de atendimento",
-        brand: "HP",
-        model: "LaserJet Pro M428",
-        responsible: "Marcos Lima"
-      }
-    ].map((item) =>
-      prisma.asset.create({
-        data: {
-          tenantId: tenant.id,
-          departmentId: departmentByCode.get(item.department)!.id,
-          code: item.code,
-          name: item.name,
-          category: item.category,
-          description: `${item.name} utilizado nas rotinas administrativas e inventarios fisicos.`,
-          status: "ATIVO",
-          conservation: item.conservation,
-          value: item.value,
-          acquisitionDate: new Date("2025-02-10T12:00:00.000Z"),
-          serialNumber: item.serialNumber,
-          supplier: item.supplier,
-          location: item.location,
-          brand: item.brand,
-          model: item.model,
-          responsible: item.responsible
-        }
-      })
-    )
-  );
-
-  await Promise.all(
-    assets.map((asset) =>
-      prisma.movement.create({
-        data: {
-          assetId: asset.id,
-          userId: admin.id,
-          toDepartmentId: asset.departmentId,
-          type: "CADASTRO",
-          reason: "Carga inicial do sistema"
-        }
-      })
-    )
-  );
-
-  await prisma.movement.create({
-    data: {
-      assetId: assets[2].id,
-      userId: gestor.id,
-      fromDepartmentId: departmentByCode.get("ADM")!.id,
-      toDepartmentId: departmentByCode.get("SALA-TI")!.id,
-      type: "TRANSFERENCIA",
-      reason: "Uso temporario em apresentacao institucional",
-      notes: "Registrar retorno apos manutencao preventiva."
-    }
-  });
-
-  await prisma.transferRequest.create({
-    data: {
-      tenantId: tenant.id,
-      assetId: assets[0].id,
-      requestedById: gestor.id,
-      fromDepartmentId: departmentByCode.get("SALA-TI")!.id,
-      toDepartmentId: departmentByCode.get("ADM")!.id,
-      reason: "Disponibilizacao para reuniao administrativa",
-      notes: "Solicitacao seed aguardando aprovacao.",
-      status: "PENDENTE"
-    }
-  });
-
-  await prisma.maintenance.createMany({
-    data: [
-      {
-        assetId: assets[2].id,
-        type: "PREVENTIVA",
-        urgency: "MEDIA",
-        status: "EM_ANDAMENTO",
-        cost: 450,
-        dueDate: new Date("2026-06-12T12:00:00.000Z"),
-        technician: "Equipe AV",
-        description: "Limpeza optica, revisao de lampada e teste de conexoes."
-      },
-      {
-        assetId: assets[4].id,
-        type: "CORRETIVA",
-        urgency: "ALTA",
-        status: "ABERTA",
-        cost: 300,
-        dueDate: new Date("2026-05-30T12:00:00.000Z"),
-        technician: "Suporte TI",
-        description: "Falha intermitente no alimentador automatico."
-      }
-    ]
-  });
-
-  const inventory = await prisma.inventory.create({
-    data: {
-      tenantId: tenant.id,
-      name: "Inventario Fisico 2026 - Sede Administrativa",
-      status: "EM_ANDAMENTO",
-      responsibleUserId: gestor.id,
-      notes: "Conferencia inicial com foco nos setores de maior movimentacao.",
-      items: {
-        create: assets.map((asset, index) => ({
-          assetId: asset.id,
-          situation: index < 2 ? "LOCALIZADO" : "NAO_CONFERIDO",
-          comment: index < 2 ? "Conferido por etiqueta QR." : undefined,
-          operationalConditions:
-            index === 0 ? JSON.stringify(["EM_USO", "FUNCIONANDO_NORMALMENTE", "USO_EXCLUSIVO"]) : undefined,
-          physicalConditions:
-            index === 0 ? JSON.stringify(["BOM_ESTADO", "ETIQUETA_ILEGIVEL"]) : undefined,
-          administrativeConditions:
-            index === 0 ? JSON.stringify(["LOCALIZADO_SETOR_CORRETO", "SEM_TERMO_RESPONSABILIDADE"]) : undefined,
-          technicalComplements:
-            index === 0 ? JSON.stringify(["ACESSORIOS_COMPLETOS", "PATRIMONIO_ATUALIZADO"]) : undefined,
-          checkedAt: index < 2 ? new Date() : undefined
-        }))
-      }
-    }
-  });
-
-  await prisma.generatedReport.createMany({
-    data: [
-      {
-        tenantId: tenant.id,
-        userId: admin.id,
-        type: "assets",
-        format: "PDF",
-        filename: "assets-seed.pdf"
-      },
-      {
-        tenantId: tenant.id,
-        userId: gestor.id,
-        type: "inventory",
-        format: "CSV",
-        filename: "inventory-seed.csv"
-      }
-    ]
-  });
-
-  await prisma.setting.createMany({
-    data: [
-      { tenantId: tenant.id, section: "perfil", key: "orgao", value: tenant.name },
-      { tenantId: tenant.id, section: "notificacoes", key: "email", value: "ativo" },
-      { tenantId: tenant.id, section: "notificacoes", key: "whatsapp", value: "ativo" },
-      { tenantId: tenant.id, section: "notificacoes", key: "push", value: "ativo" },
-      { tenantId: tenant.id, section: "seguranca", key: "sessaoHoras", value: "8" },
-      { tenantId: tenant.id, section: "sistema", key: "etiquetaPadrao", value: "60mm" },
-      { tenantId: tenant.id, section: "aparencia", key: "background", value: "#fdfdfd" }
-    ]
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      tenantId: tenant.id,
-      userId: admin.id,
-      action: "SEED",
-      entity: "System",
-      entityId: inventory.id,
-      metadata: JSON.stringify({ assets: assets.length, departments: departments.length })
+      name: config.tenantName,
+      document: config.tenantDocument
     }
   });
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect();
-    console.log("Seed Patrimonio360 concluido.");
-  })
-  .catch(async (error) => {
-    console.error(error);
-    await prisma.$disconnect();
-    process.exit(1);
+export async function bootstrapSeed(client: SeedPrisma, config: SeedConfig) {
+  const tenant = await resolveTenant(client, config);
+  const existingAdmin = await client.user.findUnique({ where: { email: config.adminEmail } });
+
+  if (existingAdmin && existingAdmin.tenantId !== tenant.id) {
+    seedError("SEED_ADMIN_EMAIL ja pertence a outro orgao.");
+  }
+
+  if (!existingAdmin) {
+    const passwordHash = await bcrypt.hash(config.adminPassword, config.bcryptRounds);
+    const admin = await client.user.create({
+      data: {
+        tenantId: tenant.id,
+        name: config.adminName,
+        email: config.adminEmail,
+        passwordHash,
+        role: "ADMIN",
+        position: config.adminPosition,
+        active: true
+      }
+    });
+    return { tenant, admin, createdAdmin: true, rotatedPassword: false };
+  }
+
+  const updateData: Prisma.UserUpdateInput = {
+    name: config.adminName,
+    role: "ADMIN",
+    position: config.adminPosition,
+    active: true
+  };
+
+  if (config.rotatePassword) {
+    updateData.passwordHash = await bcrypt.hash(config.adminPassword, config.bcryptRounds);
+  }
+
+  const admin = await client.user.update({
+    where: { id: existingAdmin.id },
+    data: updateData
   });
+
+  return { tenant, admin, createdAdmin: false, rotatedPassword: config.rotatePassword };
+}
+
+async function main() {
+  const prisma = new PrismaClient();
+  try {
+    const result = await bootstrapSeed(prisma, readSeedConfig());
+    const action = result.createdAdmin ? "criado" : result.rotatedPassword ? "atualizado com rotacao de senha" : "validado";
+
+    console.log(`Bootstrap seguro concluido. Orgao: ${result.tenant.name}. Admin ${action}: ${result.admin.email}.`);
+    console.log("Nenhum dado operacional mockado foi criado.");
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  main()
+    .then(() => undefined)
+    .catch(async (error) => {
+      console.error(error instanceof Error ? error.message : error);
+      process.exit(1);
+    });
+}

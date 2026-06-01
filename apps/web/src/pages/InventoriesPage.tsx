@@ -1,11 +1,12 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ClipboardCheck, Flag, QrCode, RotateCcw, Save, ScanLine, ShieldCheck, ThumbsUp, X } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Ban, Camera, CheckCircle2, ChevronDown, ClipboardCheck, Flag, QrCode, RotateCcw, Save, ScanLine, ShieldCheck, ThumbsUp, VideoOff, X } from "lucide-react";
 import { clsx } from "clsx";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
-import { Field, Input, Textarea } from "../components/ui/Field";
+import { Field, Textarea } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect, type SelectOption } from "../components/ui/Select";
+import { useSettings } from "../context/SettingsContext";
 import { api } from "../lib/api";
 import type { Department, Inventory, InventoryItem } from "../types";
 
@@ -34,6 +35,18 @@ type InventorySummary = {
   inAnalysis: number;
   percent: number;
 };
+
+type BrowserBarcodeDetector = {
+  detect: (source: CanvasImageSource) => Promise<{ rawValue?: string }[]>;
+};
+
+declare global {
+  interface Window {
+    BarcodeDetector?: {
+      new (options?: { formats?: string[] }): BrowserBarcodeDetector;
+    };
+  }
+}
 
 const mainSituations: Option[] = [
   { label: "Não conferido", value: "NAO_CONFERIDO" },
@@ -204,15 +217,53 @@ const riskValues = new Set([
   "NECESSITA_ATUALIZACAO_CADASTRAL"
 ]);
 
+const activeInventoryStatuses = new Set(["EM_ANDAMENTO", "ATIVO"]);
+const terminalInventoryStatuses = new Set(["CONCLUIDO", "CANCELADO"]);
+
+function isActiveInventoryStatus(status?: string) {
+  return Boolean(status && activeInventoryStatuses.has(status));
+}
+
+function isInventoryActive(inventory?: Inventory | null) {
+  return isActiveInventoryStatus(inventory?.status);
+}
+
+function isInventoryTerminal(inventory?: Inventory | null) {
+  return Boolean(inventory && terminalInventoryStatuses.has(inventory.status));
+}
+
+function inventoryActiveMessage(departmentName: string) {
+  return `Já existe um inventário ativo para o departamento ${departmentName}. Finalize ou cancele o inventário atual antes de iniciar um novo.`;
+}
+
+function inventoryStatusLabel(status: string) {
+  const labels: Record<string, string> = {
+    ATIVO: "ativo",
+    EM_ANDAMENTO: "em andamento",
+    CONCLUIDO: "concluído",
+    CANCELADO: "cancelado"
+  };
+  return labels[status] ?? status.replaceAll("_", " ").toLowerCase();
+}
+
+function inventoryStatusTone(status: string) {
+  if (status === "CONCLUIDO") return "success" as const;
+  if (status === "CANCELADO") return "danger" as const;
+  if (isActiveInventoryStatus(status)) return "warning" as const;
+  return "neutral" as const;
+}
+
 export function InventoriesPage() {
+  const { getSetting } = useSettings();
   const [inventories, setInventories] = useState<Inventory[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [name, setName] = useState("Inventário físico setorial");
   const [departmentId, setDepartmentId] = useState("");
   const [message, setMessage] = useState("");
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [canceling, setCanceling] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [qrInput, setQrInput] = useState("");
   const [qrMessage, setQrMessage] = useState("");
@@ -233,22 +284,49 @@ export function InventoriesPage() {
   }, []);
 
   const selected = inventories.find((inventory) => inventory.id === selectedId);
+  const activeInventoryByDepartment = useMemo(() => {
+    const map = new Map<string, Inventory>();
+    inventories.forEach((inventory) => {
+      if (inventory.departmentId && isInventoryActive(inventory) && !map.has(inventory.departmentId)) {
+        map.set(inventory.departmentId, inventory);
+      }
+    });
+    return map;
+  }, [inventories]);
   const selectedSummary = useMemo(() => summarizeInventory(selected?.items ?? []), [selected]);
-  const isSelectedFinished = selected?.status === "CONCLUIDO";
+  const blockFinishedInventory = getSetting("sistema", "bloquearInventarioConcluido", "ativo") === "ativo";
+  const isSelectedTerminal = isInventoryTerminal(selected);
+  const isSelectedReadOnly = selected?.status === "CANCELADO" || (selected?.status === "CONCLUIDO" && blockFinishedInventory);
+  const selectedDepartment = departments.find((department) => department.id === departmentId);
+  const activeInventoryForDepartment = departmentId ? activeInventoryByDepartment.get(departmentId) : undefined;
+  const activeDepartmentMessage = selectedDepartment && activeInventoryForDepartment ? inventoryActiveMessage(selectedDepartment.name) : "";
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    const response = await api<{ data: Inventory }>("/api/inventories", {
-      method: "POST",
-      json: { name, departmentId: departmentId || undefined }
-    });
-    await load();
-    setSelectedId(response.data.id);
-    setMessage("Inventário criado.");
+    if (!departmentId) {
+      setMessage("Selecione um departamento para iniciar o inventário.");
+      return;
+    }
+    if (activeInventoryForDepartment) {
+      setSelectedId(activeInventoryForDepartment.id);
+      setMessage(activeDepartmentMessage);
+      return;
+    }
+    try {
+      const response = await api<{ data: Inventory }>("/api/inventories", {
+        method: "POST",
+        json: { departmentId }
+      });
+      await load();
+      setSelectedId(response.data.id);
+      setMessage(`Inventário ${response.data.name} criado.`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Não foi possível iniciar o inventário.");
+    }
   };
 
   const saveItem = async (itemId: string, draft: InventoryDraft) => {
-    if (!selected || selected.status === "CONCLUIDO") return;
+    if (!selected || isSelectedReadOnly) return;
     await api(`/api/inventories/${selected.id}/items/${itemId}/check`, {
       method: "POST",
       json: draft
@@ -269,6 +347,20 @@ export function InventoriesPage() {
       setMessage("Inventário finalizado. A conferência ficou disponível somente para leitura.");
     } finally {
       setFinishing(false);
+    }
+  };
+
+  const cancelInventory = async () => {
+    if (!selected) return;
+    setCanceling(true);
+    try {
+      await api(`/api/inventories/${selected.id}/cancel`, { method: "POST" });
+      const response = await api<{ data: Inventory[] }>("/api/inventories");
+      setInventories(response.data);
+      setCancelOpen(false);
+      setMessage("Inventário cancelado. O departamento está liberado para um novo ciclo.");
+    } finally {
+      setCanceling(false);
     }
   };
 
@@ -302,7 +394,6 @@ export function InventoriesPage() {
     window.setTimeout(() => setHighlightedItemId((current) => (current === item.id ? "" : current)), 3200);
   };
 
-  const selectedDepartment = departments.find((department) => department.id === departmentId);
   const localizedCount = selected?.items.filter((item) => item.situation === "LOCALIZADO").length ?? 0;
 
   return (
@@ -317,23 +408,33 @@ export function InventoriesPage() {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)] xl:items-end">
           <div>
             <h2 className="mb-4 text-lg font-semibold">Criar inventário</h2>
-            <form className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px_auto] lg:items-end" onSubmit={create}>
-              <Field label="Nome">
-                <Input value={name} onChange={(event) => setName(event.target.value)} />
-              </Field>
+            <form className="grid gap-3 lg:grid-cols-[minmax(260px,360px)_auto] lg:items-end" onSubmit={create}>
               <Field label="Departamento">
                 <CustomSelect
                   value={departmentId}
                   onChange={setDepartmentId}
-                  options={[{ label: "Todos os departamentos", value: "" }, ...departments.map((department) => ({ label: department.name, value: department.id }))]}
+                  placeholder="Selecionar departamento"
+                  options={departments.map((department) => ({ label: department.name, value: department.id }))}
                 />
               </Field>
-              {selectedDepartment ? (
-                <p className="rounded-md border border-line bg-white/70 p-3 text-sm text-muted lg:col-span-3">
-                  Novo inventário será iniciado para <strong className="text-graphite">{selectedDepartment.name}</strong>.
+              {activeInventoryForDepartment && selectedDepartment ? (
+                <div className="rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber lg:col-span-2">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <p>{activeDepartmentMessage}</p>
+                    </div>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedId(activeInventoryForDepartment.id)}>
+                      Abrir atual
+                    </Button>
+                  </div>
+                </div>
+              ) : selectedDepartment ? (
+                <p className="rounded-md border border-line bg-white/70 p-3 text-sm text-muted lg:col-span-2">
+                  O nome oficial será gerado automaticamente para <strong className="text-graphite">{selectedDepartment.name}</strong>.
                 </p>
               ) : null}
-              <Button className="w-full whitespace-nowrap lg:w-auto">
+              <Button className="w-full whitespace-nowrap lg:w-auto" disabled={!departmentId || Boolean(activeInventoryForDepartment)}>
                 <ShieldCheck className="h-4 w-4" />
                 Iniciar inventário
               </Button>
@@ -354,7 +455,7 @@ export function InventoriesPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-xl font-semibold">{selected.name}</h2>
-                    <Badge tone={isSelectedFinished ? "success" : "warning"}>{isSelectedFinished ? "concluído" : "em andamento"}</Badge>
+                    <Badge tone={inventoryStatusTone(selected.status)}>{inventoryStatusLabel(selected.status)}</Badge>
                   </div>
                   <p className="mt-2 font-mono text-xs uppercase text-muted">
                     {selected.progress.checked} de {selected.progress.total} conferidos
@@ -366,29 +467,35 @@ export function InventoriesPage() {
                     <QrCode className="h-4 w-4" />
                     Ler QR
                   </Button>
-                  {isSelectedFinished ? (
+                  {isSelectedTerminal ? (
                     <Button type="button" variant="secondary" disabled>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Inventário concluído
+                      {selected.status === "CANCELADO" ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                      Inventário {inventoryStatusLabel(selected.status)}
                     </Button>
                   ) : (
-                    <Button type="button" variant="danger" onClick={() => setFinishOpen(true)}>
-                      <Flag className="h-4 w-4" />
-                      Finalizar inventário
-                    </Button>
+                    <>
+                      <Button type="button" variant="secondary" onClick={() => setCancelOpen(true)}>
+                        <Ban className="h-4 w-4" />
+                        Cancelar inventário
+                      </Button>
+                      <Button type="button" variant="danger" onClick={() => setFinishOpen(true)}>
+                        <Flag className="h-4 w-4" />
+                        Finalizar inventário
+                      </Button>
+                    </>
                   )}
                 </div>
               </div>
               <div className="mb-5 h-2 rounded bg-[#e8efed]">
                 <div className="h-2 rounded bg-civic" style={{ width: `${selected.progress.percent}%` }} />
               </div>
-              <InventorySummaryPanel summary={selectedSummary} finished={Boolean(isSelectedFinished)} />
-              {isSelectedFinished ? (
+              <InventorySummaryPanel summary={selectedSummary} finished={Boolean(isSelectedReadOnly)} />
+              {isSelectedReadOnly ? (
                 <div className="mb-5 rounded-md border border-civic/20 bg-civic/10 p-4 text-sm text-civic">
                   <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+                    {selected.status === "CANCELADO" ? <Ban className="mt-0.5 h-5 w-5 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />}
                     <div>
-                      <p className="font-semibold text-graphite">Inventário concluído e bloqueado para edição.</p>
+                      <p className="font-semibold text-graphite">Inventário {inventoryStatusLabel(selected.status)} e bloqueado para edição.</p>
                       <p className="mt-1 text-muted">
                         As conferências permanecem disponíveis para consulta. Para alterar dados, crie um novo inventário ou reabra o fluxo futuramente.
                       </p>
@@ -398,7 +505,7 @@ export function InventoriesPage() {
               ) : null}
               <div className="grid gap-4">
                 {selected.items.map((item) => (
-                  <InventoryItemCard key={item.id} item={item} onSave={saveItem} readOnly={Boolean(isSelectedFinished)} highlighted={highlightedItemId === item.id} />
+                  <InventoryItemCard key={item.id} item={item} onSave={saveItem} readOnly={Boolean(isSelectedReadOnly)} highlighted={highlightedItemId === item.id} />
                 ))}
               </div>
             </>
@@ -413,6 +520,14 @@ export function InventoriesPage() {
           finishing={finishing}
           onClose={() => setFinishOpen(false)}
           onConfirm={() => void finishInventory()}
+        />
+      ) : null}
+      {cancelOpen && selected ? (
+        <InventoryCancelDialog
+          inventoryName={selected.name}
+          canceling={canceling}
+          onClose={() => setCancelOpen(false)}
+          onConfirm={() => void cancelInventory()}
         />
       ) : null}
       {qrOpen && selected ? (
@@ -540,6 +655,51 @@ function InventoryFinishDialog({
   );
 }
 
+function InventoryCancelDialog({
+  inventoryName,
+  canceling,
+  onClose,
+  onConfirm
+}: {
+  inventoryName: string;
+  canceling: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/35 px-4 py-6 backdrop-blur-sm">
+      <div className="w-full max-w-xl rounded-md border border-line bg-paper p-5 shadow-glass">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11px] uppercase text-danger">Cancelamento de inventário</p>
+            <h2 className="mt-1 text-xl font-semibold text-graphite">{inventoryName}</h2>
+          </div>
+          <button type="button" className="rounded-md border border-line bg-white/80 p-2 text-muted hover:text-graphite" onClick={onClose} aria-label="Fechar">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber">
+          <div className="flex gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>O cancelamento encerra este ciclo e libera o departamento para iniciar um novo inventário. As conferências já registradas permanecem apenas para consulta.</p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={canceling}>
+            Voltar
+          </Button>
+          <Button type="button" variant="danger" onClick={onConfirm} disabled={canceling}>
+            <Ban className="h-4 w-4" />
+            {canceling ? "Cancelando..." : "Confirmar cancelamento"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function InventoryQrDialog({
   value,
   message,
@@ -553,6 +713,68 @@ function InventoryQrDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [cameraMessage, setCameraMessage] = useState("");
+
+  const stopCamera = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = undefined;
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraEnabled(false);
+  };
+
+  useEffect(() => stopCamera, []);
+
+  const startCamera = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraMessage("Câmera indisponível neste navegador. Use o campo manual.");
+      return;
+    }
+    if (!window.BarcodeDetector) {
+      setCameraMessage("Leitura por câmera não é suportada neste navegador. Cole o código ou payload QR no campo.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      streamRef.current = stream;
+      setCameraEnabled(true);
+      setCameraMessage("Aponte a câmera para a etiqueta QR.");
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      timerRef.current = window.setInterval(() => {
+        const video = videoRef.current;
+        if (!video || video.readyState < 2) return;
+        void detector
+          .detect(video)
+          .then((codes) => {
+            const rawValue = codes[0]?.rawValue;
+            if (rawValue) {
+              onChange(rawValue);
+              setCameraMessage("QR lido. Clique em Localizar item para destacar o bem.");
+              stopCamera();
+            }
+          })
+          .catch(() => {
+            setCameraMessage("Não foi possível ler o quadro atual. Tente aproximar a etiqueta.");
+          });
+      }, 700);
+    } catch {
+      setCameraMessage("Permissão de câmera negada ou dispositivo indisponível. Use o campo manual.");
+      stopCamera();
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/35 px-4 py-6 backdrop-blur-sm">
       <div className="w-full max-w-xl rounded-md border border-line bg-paper p-5 shadow-glass">
@@ -566,22 +788,61 @@ function InventoryQrDialog({
               <h2 className="mt-1 text-xl font-semibold text-graphite">Ler QR ou código</h2>
             </div>
           </div>
-          <button type="button" className="rounded-md border border-line bg-white/80 p-2 text-muted hover:text-graphite" onClick={onClose} aria-label="Fechar">
+          <button
+            type="button"
+            className="rounded-md border border-line bg-white/80 p-2 text-muted hover:text-graphite"
+            onClick={() => {
+              stopCamera();
+              onClose();
+            }}
+            aria-label="Fechar"
+          >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        <div className="mb-4 rounded-md border border-line bg-white/70 p-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-mono text-[11px] uppercase text-muted">Opção secundária</p>
+              <p className="text-sm text-graphite">Usar câmera do dispositivo quando disponível.</p>
+            </div>
+            {cameraEnabled ? (
+              <Button type="button" variant="secondary" size="sm" onClick={stopCamera}>
+                <VideoOff className="h-4 w-4" />
+                Parar câmera
+              </Button>
+            ) : (
+              <Button type="button" variant="secondary" size="sm" onClick={() => void startCamera()}>
+                <Camera className="h-4 w-4" />
+                Abrir câmera
+              </Button>
+            )}
+          </div>
+          {cameraEnabled ? (
+            <video ref={videoRef} className="mt-3 aspect-video w-full rounded-md border border-civic/20 bg-graphite object-cover" muted playsInline />
+          ) : null}
+          {cameraMessage ? <p className="mt-3 rounded-md border border-line bg-paper/80 p-2 text-sm text-muted">{cameraMessage}</p> : null}
         </div>
 
         <Field label="Código patrimonial ou payload QR">
           <Textarea
             value={value}
             onChange={(event) => onChange(event.target.value)}
-            placeholder='Ex.: PAT-2026-0001 ou {"assetId":"...","code":"PAT-2026-0001"}'
+            placeholder='Ex.: CODIGO-REAL-0001 ou {"assetId":"...","code":"CODIGO-REAL-0001"}'
           />
         </Field>
         {message ? <p className="mt-3 rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber">{message}</p> : null}
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              stopCamera();
+              onClose();
+            }}
+          >
             Cancelar
           </Button>
           <Button type="button" onClick={onConfirm}>

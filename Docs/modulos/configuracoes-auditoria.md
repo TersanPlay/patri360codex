@@ -21,6 +21,19 @@ Secoes usadas na UI:
 
 As configuracoes sao persistidas em `Setting` e normalizadas pelo backend antes de salvar.
 
+Comportamentos aplicados:
+
+- `perfil.orgao` e `perfil.unidadeGestora`: aparecem no shell autenticado.
+- `sistema.codigoPrefixo`: usado na geracao automatica de codigo patrimonial.
+- `sistema.etiquetaPadrao`: usado como template inicial de QR Codes.
+- `sistema.formatoRelatorio`: usado como formato inicial em relatorios.
+- `sistema.bloquearInventarioConcluido`: controla se inventario concluido fica somente leitura.
+- `seguranca.sessaoHoras`: define expiracao do JWT e do cookie de sessao no login.
+- `seguranca.politicaSenha`: valida reset local e senha criada/redefinida por admin.
+- `seguranca.exigirMfaGestores`: exige etapa MFA para Admin/Gestor que ja possuem segredo MFA configurado.
+- `notificacoes.push`, `alertaManutencao` e `alertaInventario`: controlam o badge de alertas no header.
+- `aparencia.background`, `accentColor`, `densidade` e `fonteTecnica`: aplicam variaveis visuais globais.
+
 ## Auditoria
 
 A tela de auditoria permite consultar eventos por acao, entidade, usuario, periodo e busca textual. Tambem possui exportacao CSV no frontend.
@@ -45,4 +58,4 @@ A tela de auditoria permite consultar eventos por acao, entidade, usuario, perio
 
 ## Pontos de Atencao
 
-Nem toda configuracao muda comportamento global ainda. Algumas ja afetam a experiencia, como aparencia/densidade, prefixo de codigo patrimonial e dados institucionais usados no shell.
+Canais externos como Email e WhatsApp ainda sao chaves operacionais preparadas para integracao futura; o sistema nao envia mensagens externas sem provedor configurado.

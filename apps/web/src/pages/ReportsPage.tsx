@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
-import { FileDown, FileSpreadsheet, FileText } from "lucide-react";
-import jsPDF from "jspdf";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, FileDown, FileSpreadsheet, FileText, FilterX, Search } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
-import { Field } from "../components/ui/Field";
+import { Field, Input } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { useSettings } from "../context/SettingsContext";
-import { api, dateLabel, downloadText } from "../lib/api";
-import type { GeneratedReport } from "../types";
+import { api, dateLabel, downloadApiFile } from "../lib/api";
+import type { GeneratedReport, GeneratedReportResponse, ReportOptions } from "../types";
+
+type ReportFilters = Record<string, string>;
 
 const reportTypes = [
   { label: "Bens patrimoniais", value: "assets" },
@@ -19,16 +20,101 @@ const reportTypes = [
   { label: "Auditoria", value: "audit" }
 ];
 
+const formatOptions = [
+  { label: "PDF institucional", value: "PDF" },
+  { label: "Excel .xlsx", value: "XLSX" },
+  { label: "CSV", value: "CSV" }
+];
+
+const statusOptions: Record<string, { label: string; value: string }[]> = {
+  assets: [
+    { label: "Ativo", value: "ATIVO" },
+    { label: "Em manutenção", value: "MANUTENCAO" },
+    { label: "Baixado", value: "BAIXADO" }
+  ],
+  departments: [
+    { label: "Ativo", value: "ATIVO" },
+    { label: "Inativo", value: "INATIVO" }
+  ],
+  maintenance: [
+    { label: "Aberta", value: "ABERTA" },
+    { label: "Em andamento", value: "EM_ANDAMENTO" },
+    { label: "Aguardando peça", value: "AGUARDANDO_PECA" },
+    { label: "Concluída", value: "CONCLUIDA" },
+    { label: "Cancelada", value: "CANCELADA" }
+  ],
+  inventory: [
+    { label: "Ativo (legado)", value: "ATIVO" },
+    { label: "Em andamento", value: "EM_ANDAMENTO" },
+    { label: "Concluído", value: "CONCLUIDO" },
+    { label: "Cancelado", value: "CANCELADO" }
+  ],
+  transfers: [
+    { label: "Pendente", value: "PENDENTE" },
+    { label: "Aprovada", value: "APROVADA" },
+    { label: "Rejeitada", value: "REJEITADA" },
+    { label: "Cancelada", value: "CANCELADA" }
+  ]
+};
+
+const conservationOptions = [
+  { label: "Novo", value: "NOVO" },
+  { label: "Excelente", value: "EXCELENTE" },
+  { label: "Ótimo", value: "OTIMO" },
+  { label: "Bom", value: "BOM" },
+  { label: "Regular", value: "REGULAR" },
+  { label: "Ruim", value: "RUIM" },
+  { label: "Péssimo", value: "PESSIMO" },
+  { label: "Inservível", value: "INSERVIVEL" }
+];
+
+const urgencyOptions = [
+  { label: "Baixa", value: "BAIXA" },
+  { label: "Média", value: "MEDIA" },
+  { label: "Alta", value: "ALTA" },
+  { label: "Crítica", value: "CRITICA" }
+];
+
+const emptyOptions: ReportOptions = {
+  departments: [],
+  categories: [],
+  auditActions: [],
+  auditEntities: []
+};
+
+const initialFilters: ReportFilters = {
+  search: "",
+  departmentId: "all",
+  status: "all",
+  category: "all",
+  conservation: "all",
+  urgency: "all",
+  hasFiles: "all",
+  action: "all",
+  entity: "all",
+  dateFrom: "",
+  dateTo: ""
+};
+
 export function ReportsPage() {
   const { getSetting } = useSettings();
   const [type, setType] = useState("assets");
   const [format, setFormat] = useState("PDF");
+  const [filters, setFilters] = useState<ReportFilters>(initialFilters);
   const [history, setHistory] = useState<GeneratedReport[]>([]);
+  const [options, setOptions] = useState<ReportOptions>(emptyOptions);
+  const [preview, setPreview] = useState<GeneratedReportResponse | null>(null);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const load = async () => {
-    const response = await api<{ data: GeneratedReport[] }>("/api/reports");
-    setHistory(response.data);
+    const [historyResponse, optionsResponse] = await Promise.all([
+      api<{ data: GeneratedReport[] }>("/api/reports"),
+      api<{ data: ReportOptions }>("/api/reports/options")
+    ]);
+    setHistory(historyResponse.data);
+    setOptions(optionsResponse.data);
   };
 
   useEffect(() => {
@@ -40,106 +126,298 @@ export function ReportsPage() {
     setFormat(configuredFormat === "XLS" ? "XLSX" : configuredFormat);
   }, [getSetting]);
 
+  const typeLabel = reportTypes.find((item) => item.value === type)?.label ?? "Relatório";
+  const cleanFilters = useMemo(() => {
+    return Object.fromEntries(
+      Object.entries(filters).filter(([, value]) => value && value !== "all")
+    );
+  }, [filters]);
+
   const generate = async () => {
-    const response = await api<{ title: string; report: GeneratedReport; rows: Record<string, unknown>[] }>("/api/reports/generate", {
-      method: "POST",
-      json: { type, format }
-    });
-
-    if (format === "PDF") {
-      const doc = new jsPDF();
-      doc.setFontSize(16);
-      doc.text(response.title, 14, 18);
-      doc.setFontSize(9);
-      response.rows.slice(0, 32).forEach((row, index) => {
-        doc.text(`${index + 1}. ${JSON.stringify(row).slice(0, 95)}`, 14, 30 + index * 7);
+    setLoading(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await api<GeneratedReportResponse>("/api/reports/generate", {
+        method: "POST",
+        json: { type, format, filters: cleanFilters }
       });
-      doc.save(response.report.filename.replace(/\.\w+$/, ".pdf"));
-    } else if (format === "XLSX") {
-      const html = [
-        "<table>",
-        ...response.rows.map((row) => `<tr><td>${escapeHtml(JSON.stringify(row))}</td></tr>`),
-        "</table>"
-      ].join("");
-      downloadText(
-        response.report.filename.replace(/\.\w+$/, ".xls"),
-        html,
-        "application/vnd.ms-excel;charset=utf-8"
-      );
-    } else {
-      const csv = response.rows.map((row) => JSON.stringify(row)).join("\n");
-      downloadText(response.report.filename.replace(/\.\w+$/, ".csv"), csv, "text/csv;charset=utf-8");
+      setPreview(response);
+      await downloadApiFile(`/api/reports/${response.report.id}/download`, response.report.filename);
+      setMessage("Relatório gerado, baixado e registrado no histórico.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível gerar o relatório.");
+    } finally {
+      setLoading(false);
     }
+  };
 
-    setMessage("Relatório gerado e registrado no histórico.");
-    await load();
+  const updateFilter = (key: string, value: string) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
+
+  const resetFilters = () => {
+    setFilters(initialFilters);
+    setPreview(null);
+    setMessage("");
+    setError("");
+  };
+
+  const downloadHistory = async (report: GeneratedReport) => {
+    await downloadApiFile(`/api/reports/${report.id}/download`, report.filename);
   };
 
   return (
     <>
-      <SectionHeader title="Sistema de Relatórios Avançado" eyebrow="PDF, Excel e CSV" />
-      <div className="grid gap-4 lg:grid-cols-[420px_1fr]">
+      <SectionHeader title="Sistema de Relatórios Avançado" eyebrow="PDF, Excel real e CSV" />
+      <div className="grid gap-4 xl:grid-cols-[430px_1fr]">
         <Panel className="p-5">
           <div className="space-y-4">
+            <div className="rounded-md border border-civic/15 bg-white/75 p-3">
+              <p className="font-mono text-[11px] uppercase text-civic">Gerador operacional</p>
+              <h2 className="mt-1 text-lg font-semibold text-graphite">{typeLabel}</h2>
+              <p className="mt-1 text-sm text-muted">
+                Use filtros antes de gerar. O arquivo baixado fica registrado no histórico para auditoria.
+              </p>
+            </div>
+
             <Field label="Tipo">
               <CustomSelect value={type} onChange={setType} options={reportTypes} />
             </Field>
             <Field label="Formato">
-              <CustomSelect
-                value={format}
-                onChange={setFormat}
-                options={[
-                  { label: "PDF", value: "PDF" },
-                  { label: "Excel", value: "XLSX" },
-                  { label: "CSV", value: "CSV" }
-                ]}
-              />
+              <CustomSelect value={format} onChange={setFormat} options={formatOptions} />
             </Field>
+
+            <div className="grid gap-3 rounded-md border border-line bg-paper/80 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-mono text-[11px] uppercase text-muted">Filtros avançados</p>
+                <Button variant="ghost" size="sm" onClick={resetFilters}>
+                  <FilterX className="h-4 w-4" />
+                  Limpar
+                </Button>
+              </div>
+
+              <Field label="Busca geral">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
+                  <Input
+                    className="pl-9"
+                    value={filters.search}
+                    onChange={(event) => updateFilter("search", event.target.value)}
+                    placeholder="Código, bem, usuário, ação..."
+                  />
+                </div>
+              </Field>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Data inicial">
+                  <div className="relative">
+                    <CalendarDays className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
+                    <Input className="pl-9" type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} />
+                  </div>
+                </Field>
+                <Field label="Data final">
+                  <Input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} />
+                </Field>
+              </div>
+
+              {usesDepartment(type) ? (
+                <Field label="Departamento">
+                  <CustomSelect
+                    value={filters.departmentId}
+                    onChange={(value) => updateFilter("departmentId", value)}
+                    options={[
+                      { label: "Todos os departamentos", value: "all" },
+                      ...options.departments.map((department) => ({ label: department.name, value: department.id }))
+                    ]}
+                  />
+                </Field>
+              ) : null}
+
+              {statusOptions[type] ? (
+                <Field label="Status">
+                  <CustomSelect
+                    value={filters.status}
+                    onChange={(value) => updateFilter("status", value)}
+                    options={[{ label: "Todos os status", value: "all" }, ...statusOptions[type]]}
+                  />
+                </Field>
+              ) : null}
+
+              {type === "assets" || type === "maintenance" ? (
+                <Field label="Categoria">
+                  <CustomSelect
+                    value={filters.category}
+                    onChange={(value) => updateFilter("category", value)}
+                    options={[
+                      { label: "Todas as categorias", value: "all" },
+                      ...options.categories.map((category) => ({ label: category, value: category }))
+                    ]}
+                  />
+                </Field>
+              ) : null}
+
+              {type === "assets" ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Conservação">
+                    <CustomSelect
+                      value={filters.conservation}
+                      onChange={(value) => updateFilter("conservation", value)}
+                      options={[{ label: "Todas", value: "all" }, ...conservationOptions]}
+                    />
+                  </Field>
+                  <Field label="Anexos">
+                    <CustomSelect
+                      value={filters.hasFiles}
+                      onChange={(value) => updateFilter("hasFiles", value)}
+                      options={[
+                        { label: "Todos", value: "all" },
+                        { label: "Com anexos", value: "true" },
+                        { label: "Sem anexos", value: "false" }
+                      ]}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+
+              {type === "maintenance" ? (
+                <Field label="Urgência">
+                  <CustomSelect
+                    value={filters.urgency}
+                    onChange={(value) => updateFilter("urgency", value)}
+                    options={[{ label: "Todas", value: "all" }, ...urgencyOptions]}
+                  />
+                </Field>
+              ) : null}
+
+              {type === "audit" ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Ação">
+                    <CustomSelect
+                      value={filters.action}
+                      onChange={(value) => updateFilter("action", value)}
+                      options={[{ label: "Todas", value: "all" }, ...options.auditActions.map((action) => ({ label: action, value: action }))]}
+                    />
+                  </Field>
+                  <Field label="Entidade">
+                    <CustomSelect
+                      value={filters.entity}
+                      onChange={(value) => updateFilter("entity", value)}
+                      options={[{ label: "Todas", value: "all" }, ...options.auditEntities.map((entity) => ({ label: entity, value: entity }))]}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+
             {message ? <p className="rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
-            <Button className="w-full" onClick={generate}>
+            {error ? <p className="rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger">{error}</p> : null}
+
+            <Button className="w-full" onClick={generate} disabled={loading}>
               {format === "XLSX" ? <FileSpreadsheet className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-              Gerar relatório
+              {loading ? "Gerando..." : "Gerar relatório"}
             </Button>
           </div>
         </Panel>
-        <Panel className="p-5">
-          <h2 className="mb-4 text-lg font-semibold">Histórico de relatórios</h2>
-          <div className="space-y-3">
-            {history.map((report) => (
-              <div key={report.id} className="flex flex-col gap-3 rounded-md border border-line bg-white/70 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold">{report.filename}</p>
-                  <p className="font-mono text-xs uppercase text-muted">
-                    {report.type} · {dateLabel(report.createdAt)} · {report.user?.name ?? "sistema"}
-                  </p>
+
+        <div className="space-y-4">
+          <Panel className="p-5">
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold">Prévia do último relatório</h2>
+                <p className="text-sm text-muted">
+                  {preview ? `${preview.rows.length} registro(s) em ${preview.title}` : "Gere um relatório para visualizar os dados formatados."}
+                </p>
+              </div>
+              {preview ? <Badge tone="success">{preview.report.format}</Badge> : <Badge>sem prévia</Badge>}
+            </div>
+
+            {preview ? (
+              <div className="space-y-4">
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {preview.summary.map((item) => (
+                    <div key={item.label} className="rounded-md border border-line bg-white/70 p-3">
+                      <p className="font-mono text-[10px] uppercase text-muted">{item.label}</p>
+                      <p className="mt-1 text-lg font-semibold text-graphite">{formatCell(item.value)}</p>
+                    </div>
+                  ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge>{report.format}</Badge>
-                  <a href={`/api/reports/${report.id}/download`} target="_blank">
-                    <Button variant="secondary" size="sm">
+                <div className="overflow-hidden rounded-md border border-line">
+                  <div className="max-h-[430px] overflow-auto">
+                    <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+                      <thead className="sticky top-0 bg-[#eef7f4] font-mono text-[11px] uppercase text-civic">
+                        <tr>
+                          {preview.columns.map((column) => (
+                            <th key={column.key} className="border-b border-line px-3 py-2">
+                              {column.label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line bg-white/70">
+                        {preview.rows.slice(0, 60).map((row, index) => (
+                          <tr key={index} className="hover:bg-paper">
+                            {preview.columns.map((column) => (
+                              <td key={column.key} className="px-3 py-2 text-graphite">
+                                {formatCell(row[column.key])}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed border-line bg-white/60 p-8 text-center text-sm text-muted">
+                A prévia aparecerá aqui com resumo, colunas oficiais e dados já filtrados.
+              </div>
+            )}
+          </Panel>
+
+          <Panel className="p-5">
+            <h2 className="mb-4 text-lg font-semibold">Histórico de relatórios</h2>
+            <div className="space-y-3">
+              {history.map((report) => (
+                <div key={report.id} className="flex flex-col gap-3 rounded-md border border-line bg-white/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold">{report.filename}</p>
+                    <p className="font-mono text-xs uppercase text-muted">
+                      {report.type} · {dateLabel(report.createdAt)} · {report.user?.name ?? "sistema"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge>{report.format === "XLS" ? "XLSX" : report.format}</Badge>
+                    <Button variant="secondary" size="sm" onClick={() => void downloadHistory(report)}>
                       <FileDown className="h-4 w-4" />
                       Baixar
                     </Button>
-                  </a>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
+              ))}
+              {!history.length ? <p className="rounded-md border border-line bg-white/70 p-4 text-sm text-muted">Nenhum relatório gerado ainda.</p> : null}
+            </div>
+          </Panel>
+        </div>
       </div>
     </>
   );
 }
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (char) => {
-    const map: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    };
-    return map[char];
-  });
+function usesDepartment(type: string) {
+  return ["assets", "maintenance", "inventory", "transfers"].includes(type);
+}
+
+function formatCell(value: string | number | boolean | null | undefined) {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "boolean") return value ? "Sim" : "Não";
+  if (typeof value === "number") {
+    return new Intl.NumberFormat("pt-BR", {
+      minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+      maximumFractionDigits: 2
+    }).format(value);
+  }
+  return String(value);
 }

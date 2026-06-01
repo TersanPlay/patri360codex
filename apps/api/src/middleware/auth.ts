@@ -11,8 +11,8 @@ type SessionPayload = {
   name: string;
 };
 
-export function signSession(payload: SessionPayload) {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: "8h" });
+export function signSession(payload: SessionPayload, expiresInHours = 8) {
+  return jwt.sign(payload, config.jwtSecret, { expiresIn: `${expiresInHours}h` });
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {

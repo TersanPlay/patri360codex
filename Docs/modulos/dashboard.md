@@ -19,6 +19,7 @@ Concentrar indicadores operacionais e atalhos para leitura rapida do estado patr
 - Processo de inventario com grafico semi radial por departamento.
 - Busca global no header.
 - Atualizacao via WebSocket em `/ws/dashboard`, com fallback de polling.
+- URL do WebSocket montada pelo host atual do frontend, com suporte a `VITE_WS_BASE` e proxy `/ws` no Vite.
 
 ## API
 

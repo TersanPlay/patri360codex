@@ -18,6 +18,7 @@ model Tenant {
   assets      Asset[]
   settings    Setting[]
   auditLogs   AuditLog[]
+  contactMessages ContactMessage[]
 }
 
 model User {
@@ -66,6 +67,7 @@ model Department {
   location    String?
   description String?
   active      Boolean    @default(true)
+  inventorySequence Int  @default(0)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   tenant      Tenant     @relation(fields: [tenantId], references: [id])
@@ -74,6 +76,7 @@ model Department {
   movementsTo   Movement[] @relation("MovementToDepartment")
   transferRequestsFrom TransferRequest[] @relation("TransferFromDepartment")
   transferRequestsTo   TransferRequest[] @relation("TransferToDepartment")
+  inventories   Inventory[]
 
   @@unique([tenantId, code])
 }
@@ -193,7 +196,10 @@ model MaintenanceFile {
 model Inventory {
   id                String          @id @default(cuid())
   tenantId          String
+  departmentId      String?
+  activeDepartmentKey String?       @unique
   name              String
+  sequence          Int?
   status            String          @default("EM_ANDAMENTO")
   responsibleUserId String
   startDate         DateTime        @default(now())
@@ -202,7 +208,11 @@ model Inventory {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   responsible       User            @relation(fields: [responsibleUserId], references: [id])
+  department        Department?     @relation(fields: [departmentId], references: [id])
   items             InventoryItem[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, departmentId, sequence])
 }
 
 model InventoryItem {
@@ -258,4 +268,18 @@ model AuditLog {
   createdAt DateTime @default(now())
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
   user      User?    @relation(fields: [userId], references: [id])
+}
+
+model ContactMessage {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  name         String
+  email        String
+  organization String?
+  subject      String
+  message      String
+  status       String   @default("NOVO")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
 }

@@ -14,6 +14,7 @@ Apresentar o Patrimonio360 como solucao para administracao publica antes do logi
 - Hero institucional.
 - Secoes de recursos, beneficios e conformidade.
 - Footer/contato institucional.
+- Formulario de contato funcional com validacao e registro no backend.
 - Atalho para login.
 - Imagem visual em `apps/web/public/hero-patrimonio360.png`.
 
@@ -26,6 +27,15 @@ A landing mantem a direcao visual do app:
 - cards de informacao com borda fina;
 - foco em administracao publica e controle patrimonial.
 
+## API
+
+- `POST /api/contact`
+
+## Modelos
+
+- `ContactMessage`
+- `AuditLog`
+
 ## Pontos de Atencao
 
-O contato ainda nao funciona como formulario transacional. Caso evolua, documentar endpoint, validacoes e tratamento anti-spam.
+O contato fica registrado localmente e auditado. Envio externo por email/CRM ainda depende de provedor futuro.

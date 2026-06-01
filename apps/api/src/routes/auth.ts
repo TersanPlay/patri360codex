@@ -9,6 +9,7 @@ import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth, signSession } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
+import { getSettingValue, validatePasswordForTenant } from "../services/settings.js";
 
 export const authRouter = Router();
 
@@ -20,6 +21,16 @@ function publicUser(user: { id: string; name: string; email: string; role: strin
     role: user.role,
     position: user.position
   };
+}
+
+async function sessionHours(tenantId: string) {
+  const configured = Number(await getSettingValue(tenantId, "seguranca", "sessaoHoras"));
+  return Number.isFinite(configured) ? Math.min(72, Math.max(1, configured)) : 8;
+}
+
+async function managerMfaRequired(user: { tenantId: string; role: string }) {
+  const policy = await getSettingValue(user.tenantId, "seguranca", "exigirMfaGestores");
+  return policy === "ativo" && ["ADMIN", "GESTOR"].includes(user.role);
 }
 
 authRouter.post(
@@ -44,25 +55,27 @@ authRouter.post(
       return;
     }
 
-    if (user.mfaEnabled && user.mfaSecret) {
+    const mfaByPolicy = await managerMfaRequired(user);
+    if ((user.mfaEnabled || mfaByPolicy) && user.mfaSecret) {
       const challengeToken = jwt.sign({ sub: user.id, purpose: "MFA_LOGIN" }, config.jwtSecret, { expiresIn: "5m" });
       res.json({ mfaRequired: true, challengeToken, user: publicUser(user) });
       return;
     }
 
+    const hours = await sessionHours(user.tenantId);
     const token = signSession({
       sub: user.id,
       tenantId: user.tenantId,
       role: user.role as "ADMIN" | "GESTOR" | "USUARIO",
       email: user.email,
       name: user.name
-    });
+    }, hours);
 
     res.cookie(config.cookieName, token, {
       httpOnly: true,
       sameSite: "lax",
       secure: false,
-      maxAge: 8 * 60 * 60 * 1000
+      maxAge: hours * 60 * 60 * 1000
     });
 
     await auditLog({
@@ -73,7 +86,7 @@ authRouter.post(
       entityId: user.id
     });
 
-    res.json({ user: publicUser(user) });
+    res.json({ user: publicUser(user), mfaPolicyWarning: mfaByPolicy && !user.mfaSecret });
   })
 );
 
@@ -105,19 +118,20 @@ authRouter.post(
       return;
     }
 
+    const hours = await sessionHours(user.tenantId);
     const token = signSession({
       sub: user.id,
       tenantId: user.tenantId,
       role: user.role as "ADMIN" | "GESTOR" | "USUARIO",
       email: user.email,
       name: user.name
-    });
+    }, hours);
 
     res.cookie(config.cookieName, token, {
       httpOnly: true,
       sameSite: "lax",
       secure: false,
-      maxAge: 8 * 60 * 60 * 1000
+      maxAge: hours * 60 * 60 * 1000
     });
 
     await auditLog({
@@ -167,8 +181,8 @@ authRouter.post(
   "/password-reset/confirm",
   asyncHandler(async (req, res) => {
     const { token, password } = req.body as { token?: string; password?: string };
-    if (!token || !password || password.length < 8) {
-      res.status(400).json({ error: "Token e senha com minimo de 8 caracteres sao obrigatorios." });
+    if (!token || !password) {
+      res.status(400).json({ error: "Token e senha sao obrigatorios." });
       return;
     }
 
@@ -178,6 +192,7 @@ authRouter.post(
       return;
     }
 
+    await validatePasswordForTenant(reset.user.tenantId, password);
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.$transaction([
       prisma.user.update({ where: { id: reset.userId }, data: { passwordHash } }),

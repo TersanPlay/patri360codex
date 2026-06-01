@@ -1,73 +1,22 @@
-import PDFDocument from "pdfkit";
 import { Router } from "express";
 import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
-import { serializeInventory, type InventoryWithItems } from "../services/serializers.js";
+import {
+  buildReport,
+  normalizeReportFormat,
+  normalizeReportType,
+  renderReportCsv,
+  renderReportXlsx,
+  reportFilename,
+  reportFilterOptions,
+  streamReportPdf
+} from "../services/reporting.js";
 
 export const reportsRouter = Router();
 
 reportsRouter.use(requireAuth);
-
-const reportLabels: Record<string, string> = {
-  assets: "Relatorio de Bens",
-  departments: "Relatorio de Departamentos",
-  maintenance: "Relatorio de Manutencoes",
-  inventory: "Relatorio de Inventarios",
-  transfers: "Relatorio de Transferencias",
-  audit: "Relatorio de Auditoria"
-};
-
-async function collectReportData(tenantId: string, type: string) {
-  if (type === "departments") {
-    return prisma.department.findMany({
-      where: { tenantId },
-      include: { _count: { select: { assets: true } } },
-      orderBy: { name: "asc" }
-    });
-  }
-
-  if (type === "maintenance") {
-    return prisma.maintenance.findMany({
-      where: { asset: { tenantId } },
-      include: { asset: { include: { department: true } } },
-      orderBy: { createdAt: "desc" }
-    });
-  }
-
-  if (type === "inventory") {
-    const inventories = (await prisma.inventory.findMany({
-      where: { tenantId },
-      include: { items: { include: { asset: { include: { department: true } } } } },
-      orderBy: { createdAt: "desc" }
-    })) as InventoryWithItems[];
-    return inventories.map(serializeInventory);
-  }
-
-  if (type === "transfers") {
-    return prisma.movement.findMany({
-      where: { asset: { tenantId } },
-      include: { asset: true, fromDepartment: true, toDepartment: true, user: { select: { name: true } } },
-      orderBy: { createdAt: "desc" }
-    });
-  }
-
-  if (type === "audit") {
-    return prisma.auditLog.findMany({
-      where: { tenantId },
-      include: { user: { select: { name: true, email: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 200
-    });
-  }
-
-  return prisma.asset.findMany({
-    where: { tenantId },
-    include: { department: true },
-    orderBy: { updatedAt: "desc" }
-  });
-}
 
 reportsRouter.get(
   "/",
@@ -81,20 +30,30 @@ reportsRouter.get(
   })
 );
 
+reportsRouter.get(
+  "/options",
+  asyncHandler(async (req, res) => {
+    const data = await reportFilterOptions(req.user!.tenantId);
+    res.json({ data });
+  })
+);
+
 reportsRouter.post(
   "/generate",
   asyncHandler(async (req, res) => {
-    const type = req.body.type ?? "assets";
-    const format = req.body.format ?? "PDF";
-    const payload = await collectReportData(req.user!.tenantId, type);
+    const type = normalizeReportType(req.body.type);
+    const format = normalizeReportFormat(req.body.format);
+    const filters: Record<string, unknown> =
+      req.body.filters && typeof req.body.filters === "object" && !Array.isArray(req.body.filters) ? req.body.filters : {};
+    const result = await buildReport(req.user!.tenantId, type, filters);
     const report = await prisma.generatedReport.create({
       data: {
         tenantId: req.user!.tenantId,
         userId: req.user!.id,
         type,
         format,
-        filters: req.body.filters ? JSON.stringify(req.body.filters) : undefined,
-        filename: `${type}-${Date.now()}.${String(format).toLowerCase()}`
+        filters: JSON.stringify(filters),
+        filename: reportFilename(type, format)
       }
     });
 
@@ -104,13 +63,16 @@ reportsRouter.post(
       action: "GENERATE",
       entity: "GeneratedReport",
       entityId: report.id,
-      metadata: { type, format }
+      metadata: { type, format, filters }
     });
 
     res.status(201).json({
       report,
-      title: reportLabels[type] ?? reportLabels.assets,
-      rows: payload
+      title: result.title,
+      columns: result.columns,
+      rows: result.rows,
+      summary: result.summary,
+      appliedFilters: result.appliedFilters
     });
   })
 );
@@ -128,28 +90,37 @@ reportsRouter.get(
       return;
     }
 
-    const rows = await collectReportData(req.user!.tenantId, report.type);
+    const format = normalizeReportFormat(report.format);
+    const filters = parseFilters(report.filters);
+    const result = await buildReport(req.user!.tenantId, normalizeReportType(report.type), filters);
+    const filename = report.filename.replace(/\.\w+$/, `.${format.toLowerCase()}`);
 
-    if (report.format.toUpperCase() === "CSV") {
-      const csv = ["dados", ...rows.map((row) => JSON.stringify(row).replaceAll("\n", " "))].join("\n");
+    if (format === "CSV") {
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
-      res.setHeader("Content-Disposition", `attachment; filename=\"${report.filename}\"`);
-      res.send(csv);
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(renderReportCsv(result));
       return;
     }
 
-    const doc = new PDFDocument({ margin: 42, size: "A4" });
+    if (format === "XLSX") {
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(renderReportXlsx(result));
+      return;
+    }
+
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename=\"${report.filename.replace(/\.\w+$/, ".pdf")}\"`);
-    doc.pipe(res);
-    doc.fontSize(18).text(reportLabels[report.type] ?? reportLabels.assets);
-    doc.moveDown();
-    doc.fontSize(10).text(`Gerado em ${new Date(report.createdAt).toLocaleString("pt-BR")}`);
-    doc.moveDown();
-    rows.slice(0, 40).forEach((row, index) => {
-      doc.fontSize(8).text(`${index + 1}. ${JSON.stringify(row).slice(0, 800)}`);
-      doc.moveDown(0.4);
-    });
-    doc.end();
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    streamReportPdf(result, res);
   })
 );
+
+function parseFilters(value: string | null): Record<string, unknown> {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}

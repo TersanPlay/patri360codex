@@ -11,6 +11,7 @@ export const inventoriesRouter = Router();
 inventoriesRouter.use(requireAuth);
 
 const includeItems = {
+  department: { select: { id: true, name: true } },
   items: {
     include: {
       asset: { include: { department: true } }
@@ -146,6 +147,49 @@ function encodeList(values: string[]) {
   return values.length > 0 ? JSON.stringify(values) : null;
 }
 
+function cleanText(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function sanitizeDepartmentName(name: string) {
+  const normalized = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const sanitized = normalized.replace(/[^a-zA-Z0-9]/g, "");
+  return sanitized || "Departamento";
+}
+
+function dateCode(date: Date) {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}${month}${date.getFullYear()}`;
+}
+
+function inventoryName(departmentName: string, sequence: number, createdAt: Date) {
+  return `${sanitizeDepartmentName(departmentName)}-${String(sequence).padStart(2, "0")}-${dateCode(createdAt)}`;
+}
+
+const activeInventoryStatuses = ["EM_ANDAMENTO", "ATIVO"];
+const terminalInventoryStatuses = new Set(["CONCLUIDO", "CANCELADO"]);
+
+function activeDepartmentKey(tenantId: string, departmentId: string) {
+  return `${tenantId}:${departmentId}`;
+}
+
+function activeInventoryMessage(departmentName: string) {
+  return `Já existe um inventário ativo para o departamento ${departmentName}. Finalize ou cancele o inventário atual antes de iniciar um novo.`;
+}
+
+function isPrismaUniqueError(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002";
+}
+
+async function activeDepartmentConflictError(tenantId: string, departmentId: string) {
+  const department = await prisma.department.findFirst({
+    where: { id: departmentId, tenantId },
+    select: { name: true }
+  });
+  return Object.assign(new Error(activeInventoryMessage(department?.name ?? "selecionado")), { status: 409 });
+}
+
 inventoriesRouter.get(
   "/",
   asyncHandler(async (req, res) => {
@@ -167,28 +211,83 @@ inventoriesRouter.post(
   "/",
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
-    const assets = await prisma.asset.findMany({
-      where: {
-        tenantId: req.user!.tenantId,
-        status: { not: "BAIXADO" },
-        ...(req.body.departmentId ? { departmentId: req.body.departmentId } : {})
-      },
-      select: { id: true }
-    });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const departmentId = cleanText(body.departmentId);
+    if (!departmentId) {
+      res.status(400).json({ error: "Departamento e obrigatorio para iniciar inventario." });
+      return;
+    }
 
-    const inventory = await prisma.inventory.create({
-      data: {
-        tenantId: req.user!.tenantId,
-        name: req.body.name,
-        status: "EM_ANDAMENTO",
-        responsibleUserId: req.user!.id,
-        notes: req.body.notes,
-        items: {
-          create: assets.map((asset) => ({ assetId: asset.id }))
+    const createdAt = new Date();
+    let inventory: InventoryWithItems;
+    try {
+      inventory = (await prisma.$transaction(async (tx) => {
+        const department = await tx.department.findFirst({
+          where: { id: departmentId, tenantId: req.user!.tenantId, active: true },
+          select: { id: true, name: true, inventorySequence: true }
+        });
+
+        if (!department) {
+          throw Object.assign(new Error("Departamento nao encontrado."), { status: 404 });
         }
-      },
-      include: includeItems
-    });
+
+        const [activeInventory, assets, sequenceAggregate] = await Promise.all([
+          tx.inventory.findFirst({
+            where: {
+              tenantId: req.user!.tenantId,
+              departmentId,
+              status: { in: activeInventoryStatuses }
+            },
+            select: { id: true }
+          }),
+          tx.asset.findMany({
+            where: {
+              tenantId: req.user!.tenantId,
+              status: { not: "BAIXADO" },
+              departmentId
+            },
+            select: { id: true }
+          }),
+          tx.inventory.aggregate({
+            where: { tenantId: req.user!.tenantId, departmentId },
+            _max: { sequence: true }
+          })
+        ]);
+
+        if (activeInventory) {
+          throw Object.assign(new Error(activeInventoryMessage(department.name)), { status: 409 });
+        }
+
+        const nextSequence = Math.max(department.inventorySequence, sequenceAggregate._max.sequence ?? 0) + 1;
+        await tx.department.update({
+          where: { id: department.id },
+          data: { inventorySequence: nextSequence }
+        });
+
+        return tx.inventory.create({
+          data: {
+            tenantId: req.user!.tenantId,
+            departmentId,
+            activeDepartmentKey: activeDepartmentKey(req.user!.tenantId, departmentId),
+            name: inventoryName(department.name, nextSequence, createdAt),
+            sequence: nextSequence,
+            status: "EM_ANDAMENTO",
+            responsibleUserId: req.user!.id,
+            startDate: createdAt,
+            notes: cleanText(body.notes) || null,
+            items: {
+              create: assets.map((asset) => ({ assetId: asset.id }))
+            }
+          },
+          include: includeItems
+        });
+      })) as InventoryWithItems;
+    } catch (error) {
+      if (isPrismaUniqueError(error)) {
+        throw await activeDepartmentConflictError(req.user!.tenantId, departmentId);
+      }
+      throw error;
+    }
 
     await auditLog({
       tenantId: req.user!.tenantId,
@@ -196,10 +295,15 @@ inventoriesRouter.post(
       action: "CREATE",
       entity: "Inventory",
       entityId: inventory.id,
-      metadata: { totalItems: assets.length }
+      metadata: {
+        departmentId: inventory.departmentId,
+        sequence: inventory.sequence,
+        name: inventory.name,
+        totalItems: inventory.items.length
+      }
     });
 
-    res.status(201).json({ data: serializeInventory(inventory as InventoryWithItems) });
+    res.status(201).json({ data: serializeInventory(inventory) });
   })
 );
 
@@ -230,6 +334,10 @@ inventoriesRouter.post(
     const inventory = await prisma.inventory.findFirst({ where: { id, tenantId: req.user!.tenantId } });
     if (!inventory) {
       res.status(404).json({ error: "Inventario nao encontrado." });
+      return;
+    }
+    if (inventory.status === "CANCELADO") {
+      res.status(400).json({ error: "Inventario cancelado fica somente para consulta." });
       return;
     }
 
@@ -300,10 +408,14 @@ inventoriesRouter.post(
       res.status(404).json({ error: "Inventario nao encontrado." });
       return;
     }
+    if (terminalInventoryStatuses.has(existingInventory.status)) {
+      res.status(400).json({ error: "Inventario ja esta encerrado." });
+      return;
+    }
 
     const inventory = await prisma.inventory.update({
       where: { id },
-      data: { status: "CONCLUIDO", endDate: new Date() },
+      data: { status: "CONCLUIDO", endDate: new Date(), activeDepartmentKey: null },
       include: includeItems
     });
 
@@ -311,6 +423,43 @@ inventoriesRouter.post(
       tenantId: req.user!.tenantId,
       userId: req.user!.id,
       action: "FINISH",
+      entity: "Inventory",
+      entityId: inventory.id,
+      metadata: inventoryProgressMetadata(inventory as InventoryWithItems)
+    });
+
+    res.json({ data: serializeInventory(inventory as InventoryWithItems) });
+  })
+);
+
+inventoriesRouter.post(
+  "/:id/cancel",
+  requireRole([roles.admin, roles.gestor]),
+  asyncHandler(async (req, res) => {
+    const id = String(req.params.id);
+    const existingInventory = await prisma.inventory.findFirst({
+      where: { id, tenantId: req.user!.tenantId },
+      include: includeItems
+    });
+    if (!existingInventory) {
+      res.status(404).json({ error: "Inventario nao encontrado." });
+      return;
+    }
+    if (terminalInventoryStatuses.has(existingInventory.status)) {
+      res.status(400).json({ error: "Inventario ja esta encerrado." });
+      return;
+    }
+
+    const inventory = await prisma.inventory.update({
+      where: { id },
+      data: { status: "CANCELADO", endDate: new Date(), activeDepartmentKey: null },
+      include: includeItems
+    });
+
+    await auditLog({
+      tenantId: req.user!.tenantId,
+      userId: req.user!.id,
+      action: "CANCEL",
       entity: "Inventory",
       entityId: inventory.id,
       metadata: inventoryProgressMetadata(inventory as InventoryWithItems)

@@ -146,6 +146,10 @@ export type InventoryItem = {
 export type Inventory = {
   id: string;
   name: string;
+  departmentId?: string | null;
+  activeDepartmentKey?: string | null;
+  department?: Pick<Department, "id" | "name"> | null;
+  sequence?: number | null;
   status: string;
   startDate?: string;
   endDate?: string | null;
@@ -160,8 +164,37 @@ export type GeneratedReport = {
   type: string;
   format: string;
   filename: string;
+  filters?: string | null;
   createdAt: string;
   user?: { name: string };
+};
+
+export type ReportColumn = {
+  key: string;
+  label: string;
+  width?: number;
+  align?: "left" | "right" | "center";
+};
+
+export type ReportSummaryItem = {
+  label: string;
+  value: string | number | boolean | null;
+};
+
+export type GeneratedReportResponse = {
+  title: string;
+  report: GeneratedReport;
+  columns: ReportColumn[];
+  rows: Record<string, string | number | boolean | null>[];
+  summary: ReportSummaryItem[];
+  appliedFilters: { label: string; value: string }[];
+};
+
+export type ReportOptions = {
+  departments: Pick<Department, "id" | "name">[];
+  categories: string[];
+  auditActions: string[];
+  auditEntities: string[];
 };
 
 export type Setting = {

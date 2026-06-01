@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { config } from "./config.js";
+import { contactRouter } from "./routes/contact.js";
 import { auditRouter } from "./routes/audit.js";
 import { assetsRouter } from "./routes/assets.js";
 import { authRouter } from "./routes/auth.js";
@@ -36,6 +37,7 @@ export function createApp() {
     res.json({ ok: true, service: "Patrimonio360 API" });
   });
 
+  app.use("/api/contact", contactRouter);
   app.use("/api/auth", authRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/permissions", permissionsRouter);

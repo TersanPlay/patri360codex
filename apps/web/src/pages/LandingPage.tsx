@@ -1,7 +1,10 @@
-import { ArrowRight, Boxes, FileCheck2, QrCode, ShieldCheck } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { ArrowRight, Boxes, FileCheck2, Mail, QrCode, Send, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
+import { Field, Input, Textarea } from "../components/ui/Field";
 import { Panel } from "../components/ui/Panel";
+import { api } from "../lib/api";
 
 const features = [
   { icon: Boxes, title: "Bens em ciclo completo", text: "Cadastro, fotos, documentos, histórico e filtros avançados em um fluxo único." },
@@ -17,6 +20,34 @@ const heroSignals = [
 ];
 
 export function LandingPage() {
+  const [contact, setContact] = useState({
+    name: "",
+    email: "",
+    organization: "",
+    subject: "Demonstração do Patrimônio360",
+    message: ""
+  });
+  const [contactStatus, setContactStatus] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const submitContact = async (event: FormEvent) => {
+    event.preventDefault();
+    setSending(true);
+    setContactStatus(null);
+    try {
+      await api("/api/contact", { method: "POST", json: contact });
+      setContactStatus({ tone: "success", text: "Mensagem registrada. A equipe patrimonial poderá retornar pelo email informado." });
+      setContact({ name: "", email: "", organization: "", subject: "Demonstração do Patrimônio360", message: "" });
+    } catch (error) {
+      setContactStatus({
+        tone: "error",
+        text: error instanceof Error ? error.message : "Não foi possível enviar a mensagem."
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <main className="overflow-hidden bg-paper text-graphite">
       <section className="relative isolate min-h-[calc(100svh-36px)] overflow-hidden bg-paper">
@@ -131,7 +162,57 @@ export function LandingPage() {
         </p>
       </section>
 
-      <footer id="contato" className="mx-auto flex max-w-7xl flex-col gap-4 border-t border-line px-5 py-8 font-mono text-xs uppercase text-muted sm:flex-row sm:items-center sm:justify-between">
+      <section id="contato" className="border-t border-line/80 bg-white/52 py-16">
+        <div className="mx-auto grid max-w-7xl gap-8 px-5 lg:grid-cols-[0.9fr_1.1fr]">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-md border border-civic/20 bg-civic/10 px-3 py-2 font-mono text-xs uppercase text-civic">
+              <Mail className="h-4 w-4" />
+              Contato institucional
+            </div>
+            <h2 className="mt-6 max-w-xl text-3xl font-semibold">Solicite demonstração ou registre interesse técnico.</h2>
+            <p className="mt-4 max-w-xl leading-7 text-muted">
+              A mensagem fica registrada no backend e também alimenta auditoria do órgão local, mantendo o contato dentro da mesma lógica de rastreabilidade.
+            </p>
+          </div>
+
+          <Panel className="p-5">
+            <form className="grid gap-4" onSubmit={submitContact}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nome">
+                  <Input value={contact.name} onChange={(event) => setContact({ ...contact, name: event.target.value })} placeholder="Seu nome" />
+                </Field>
+                <Field label="Email">
+                  <Input type="email" value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} placeholder="nome@orgao.gov.br" />
+                </Field>
+              </div>
+              <Field label="Órgão / unidade">
+                <Input value={contact.organization} onChange={(event) => setContact({ ...contact, organization: event.target.value })} placeholder="Câmara, prefeitura, secretaria..." />
+              </Field>
+              <Field label="Assunto">
+                <Input value={contact.subject} onChange={(event) => setContact({ ...contact, subject: event.target.value })} />
+              </Field>
+              <Field label="Mensagem">
+                <Textarea
+                  value={contact.message}
+                  onChange={(event) => setContact({ ...contact, message: event.target.value })}
+                  placeholder="Conte o cenário patrimonial, quantidade aproximada de bens ou necessidade principal."
+                />
+              </Field>
+              {contactStatus ? (
+                <p className={contactStatus.tone === "success" ? "rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic" : "rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger"}>
+                  {contactStatus.text}
+                </p>
+              ) : null}
+              <Button className="w-full sm:w-auto" disabled={sending}>
+                <Send className="h-4 w-4" />
+                {sending ? "Enviando" : "Enviar contato"}
+              </Button>
+            </form>
+          </Panel>
+        </div>
+      </section>
+
+      <footer className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 font-mono text-xs uppercase text-muted sm:flex-row sm:items-center sm:justify-between">
         <span>Patrimônio360</span>
         <span>Gestão pública com precisão operacional</span>
       </footer>

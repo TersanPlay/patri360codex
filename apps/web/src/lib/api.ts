@@ -83,3 +83,15 @@ export function downloadText(filename: string, text: string, type = "text/plain;
   anchor.click();
   URL.revokeObjectURL(url);
 }
+
+export function websocketUrl(path: string) {
+  const meta = import.meta as ImportMeta & { env?: Record<string, string | undefined> };
+  const explicitBase = meta.env?.VITE_WS_BASE;
+  if (explicitBase) {
+    return new URL(path, explicitBase.endsWith("/") ? explicitBase : `${explicitBase}/`).toString();
+  }
+
+  const url = new URL(path, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.toString();
+}

@@ -163,7 +163,7 @@ const definitions: SettingDefinition[] = [
     options: [
       { label: "PDF", value: "PDF" },
       { label: "CSV", value: "CSV" },
-      { label: "Excel simples", value: "XLS" }
+      { label: "Excel .xlsx", value: "XLSX" }
     ]
   },
   {

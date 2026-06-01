@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
+import { validatePasswordForTenant } from "../services/settings.js";
 
 export const usersRouter = Router();
 
@@ -39,6 +40,7 @@ usersRouter.post(
   "/",
   asyncHandler(async (req, res) => {
     const password = String(req.body.password ?? "Patri360@123");
+    await validatePasswordForTenant(req.user!.tenantId, password);
     const passwordHash = await bcrypt.hash(password, 10);
     const data = await prisma.user.create({
       data: {
@@ -100,10 +102,7 @@ usersRouter.patch(
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
     const password = String(req.body.password ?? "");
-    if (password.length < 8) {
-      res.status(400).json({ error: "A senha deve ter no minimo 8 caracteres." });
-      return;
-    }
+    await validatePasswordForTenant(req.user!.tenantId, password);
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.user.update({ where: { id }, data: { passwordHash } });
     await auditLog({

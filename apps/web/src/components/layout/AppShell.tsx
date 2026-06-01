@@ -67,7 +67,10 @@ export function AppShell() {
   const organizationName = getSetting("perfil", "orgao", "Patrimônio360");
   const managementUnit = getSetting("perfil", "unidadeGestora", "controle publico");
   const roleLabel = user?.role ? roleLabels[user.role] : "Usuario";
-  const notificationCount = 3;
+  const [notificationCount, setNotificationCount] = useState(0);
+  const pushEnabled = getSetting("notificacoes", "push", "ativo") === "ativo";
+  const maintenanceAlerts = getSetting("notificacoes", "alertaManutencao", "ativo") === "ativo";
+  const inventoryAlerts = getSetting("notificacoes", "alertaInventario", "ativo") === "ativo";
 
   useEffect(() => {
     const term = query.trim();
@@ -93,6 +96,38 @@ export function AppShell() {
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
+
+  useEffect(() => {
+    if (!pushEnabled) {
+      setNotificationCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    const loadNotifications = async () => {
+      try {
+        const snapshot = await api<{
+          metrics: { pendingTransfers: number; urgentMaintenances: number };
+          inventories: { status: string; percent: number }[];
+        }>("/api/dashboard");
+        if (cancelled) return;
+        const maintenanceCount = maintenanceAlerts ? snapshot.metrics.urgentMaintenances : 0;
+        const inventoryCount = inventoryAlerts
+          ? snapshot.inventories.filter((inventory) => inventory.status === "EM_ANDAMENTO" && inventory.percent < 100).length
+          : 0;
+        setNotificationCount(snapshot.metrics.pendingTransfers + maintenanceCount + inventoryCount);
+      } catch {
+        if (!cancelled) setNotificationCount(0);
+      }
+    };
+
+    void loadNotifications();
+    const interval = window.setInterval(loadNotifications, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [inventoryAlerts, maintenanceAlerts, pushEnabled]);
 
   const handleLogout = async () => {
     await logout();
@@ -214,9 +249,11 @@ export function AppShell() {
                   aria-label="Notificacoes"
                 >
                   <Bell className="h-4 w-4" />
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2db589] px-1 font-mono text-[10px] font-semibold text-white shadow-tight">
-                    {notificationCount}
-                  </span>
+                  {notificationCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2db589] px-1 font-mono text-[10px] font-semibold text-white shadow-tight">
+                      {notificationCount}
+                    </span>
+                  ) : null}
                 </button>
                 <button
                   type="button"

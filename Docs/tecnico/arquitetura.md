@@ -7,7 +7,8 @@ O Patrimonio360 e um monorepo com frontend React/Vite e backend Node/Express. O 
 - `apps/web`: aplicacao React, rotas protegidas, shell autenticado, paginas dos modulos e componentes UI.
 - `apps/api`: API Express, rotas REST, Prisma, uploads, autenticacao JWT e auditoria.
 - `apps/api/prisma/schema.prisma`: modelo relacional do sistema.
-- `apps/api/prisma/seed.ts`: dados iniciais de usuarios, departamentos, bens e exemplos operacionais.
+- `apps/api/prisma/seed.ts`: bootstrap seguro do orgao e administrador inicial, sem dados operacionais mockados.
+- `apps/api/prisma/purge-mock-data.ts`: limpeza explicita de fingerprints conhecidos do seed antigo, protegida por variavel de ambiente.
 - `apps/api/uploads`: destino de arquivos enviados em desenvolvimento.
 
 ## Comunicacao

@@ -8,11 +8,11 @@ import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 
 export function LoginPage() {
-  const [email, setEmail] = useState("admin@patri360.local");
-  const [password, setPassword] = useState("Admin123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [challengeToken, setChallengeToken] = useState("");
-  const [resetEmail, setResetEmail] = useState("admin@patri360.local");
+  const [resetEmail, setResetEmail] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");

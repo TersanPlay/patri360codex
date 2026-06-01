@@ -5,7 +5,10 @@ Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use est
 ## Visao Geral
 
 - [Arquitetura do sistema](tecnico/arquitetura.md)
+- [Primeiro acesso com agentes locais](tecnico/primeiro-acesso-com-agentes.md)
 - [Execucao local e scripts](tecnico/execucao-local.md)
+- [Agente local de desenvolvimento](tecnico/agente-local.md)
+- [Politica Zero Mock](tecnico/politica-zero-mock.md)
 - [Modelo de dados](tecnico/modelo-de-dados.md)
 - [API REST](tecnico/api-rest.md)
 - [Frontend e UX](tecnico/frontend-ux.md)

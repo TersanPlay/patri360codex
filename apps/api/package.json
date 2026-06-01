@@ -8,9 +8,13 @@
     "dev": "tsx watch src/server.ts",
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "test": "vitest run src",
-    "db:push": "tsx prisma/init-db.ts && prisma generate",
+    "test": "tsx prisma/run-tests.ts",
+    "db:push": "prisma db push --skip-generate && prisma generate",
+    "db:push:force": "prisma db push --accept-data-loss --skip-generate && prisma generate",
+    "db:reset": "tsx prisma/init-db.ts && prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "provision:user": "tsx prisma/provision-real-user.ts",
+    "db:purge-mocks": "tsx prisma/purge-mock-data.ts",
     "prisma:generate": "prisma generate"
   },
   "dependencies": {

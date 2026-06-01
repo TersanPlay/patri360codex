@@ -5,8 +5,11 @@ dist
 *.log
 .codex-*.log
 output/
+runtime/
 apps/api/prisma/dev.db
 apps/api/prisma/dev.db-journal
+apps/api/prisma/test.db
+apps/api/prisma/test.db-journal
 apps/api/uploads/*
 !apps/api/uploads/.gitkeep
 apps/web/dist

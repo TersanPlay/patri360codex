@@ -6,7 +6,7 @@ O schema esta em `apps/api/prisma/schema.prisma` e usa Prisma com SQLite.
 
 - `Tenant`: orgao/instancia. Relaciona usuarios, departamentos, bens, configuracoes e auditoria.
 - `User`: usuario com `role`, credenciais, MFA, tokens de reset, transferencias e relatorios.
-- `Department`: lotacao administrativa com codigo, tipo, responsavel, localizacao e bens.
+- `Department`: lotacao administrativa com codigo, tipo, responsavel, localizacao, bens e contador de sequencia de inventario.
 - `Asset`: bem patrimonial com codigo, categoria, status, conservacao, valor, departamento, arquivos, movimentacoes, manutencoes e itens de inventario.
 - `AssetFile`: fotos e documentos vinculados ao bem.
 - `Movement`: historico definitivo de cadastro, transferencia e baixa.
@@ -16,11 +16,12 @@ O schema esta em `apps/api/prisma/schema.prisma` e usa Prisma com SQLite.
 - `TransferRequest`: solicitacao formal de transferencia com status `PENDENTE`, `APROVADA`, `REJEITADA` ou `CANCELADA`.
 - `Maintenance`: ordem de manutencao com tipo, urgencia, status, custo, prazo, tecnico e resolucao.
 - `MaintenanceFile`: anexos da manutencao.
-- `Inventory`: ciclo de inventario fisico com responsavel, datas e status.
+- `Inventory`: ciclo de inventario fisico com responsavel, departamento, sequencia oficial, datas e status.
 - `InventoryItem`: conferencia de cada bem, com situacao principal, comentario e quatro grupos de condicoes em JSON string.
 - `GeneratedReport`: historico de relatorios gerados.
 - `Setting`: configuracoes por secao e chave.
 - `AuditLog`: eventos administrativos e operacionais.
+- `ContactMessage`: mensagens recebidas pelo formulario publico da landing page.
 
 ## Multi-Tenant Futuro
 
@@ -36,3 +37,11 @@ Em `InventoryItem`, os campos abaixo armazenam arrays serializados:
 - `technicalComplements`
 
 Esses campos sao parseados no serializer para chegar ao frontend como arrays.
+
+## Nome e sequencia de inventario
+
+Novos registros de `Inventory` sao sempre criados para um departamento. O frontend envia apenas `departmentId`; o backend gera `name` no padrao `DepartamentoSanitizado-NumeroSequencial-DDMMAAAA` e grava `sequence`.
+
+A integridade e protegida por unicidade de `tenantId + name` e `tenantId + departmentId + sequence`. O campo `Department.inventorySequence` guarda o maior numero reservado para aquele departamento, evitando reutilizacao caso inventarios antigos sejam removidos. Inventarios legados podem permanecer com `departmentId` e `sequence` vazios para compatibilidade historica.
+
+Para impedir duplicidade operacional, `Inventory.activeDepartmentKey` e preenchido com uma chave unica enquanto o inventario esta `EM_ANDAMENTO` ou legado `ATIVO`. Ao concluir ou cancelar, essa chave volta para `null`, permitindo um novo inventario no mesmo departamento.

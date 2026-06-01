@@ -28,6 +28,7 @@ export type AssetWithRelations = Asset & {
 };
 
 export type InventoryWithItems = Inventory & {
+  department?: Pick<Department, "id" | "name"> | null;
   items: (InventoryItem & { asset: Asset & { department: Department } })[];
 };
 

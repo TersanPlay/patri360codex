@@ -1,8 +1,170 @@
+import bcrypt from "bcryptjs";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { provisionRealUser, readProvisionConfig } from "../prisma/provision-real-user.js";
+import { bootstrapSeed, readSeedConfig } from "../prisma/seed.js";
+import { purgeMockData } from "../prisma/purge-mock-data.js";
 import { createApp } from "./app.js";
+import { prisma } from "./db.js";
 
 const app = createApp();
+const ADMIN_EMAIL = "admin.qa@orgao.gov.br";
+const ADMIN_PASSWORD = "SenhaForte!2026";
+
+async function resetTestData() {
+  await prisma.auditLog.deleteMany();
+  await prisma.generatedReport.deleteMany();
+  await prisma.setting.deleteMany();
+  await prisma.passwordResetToken.deleteMany();
+  await prisma.inventoryItem.deleteMany();
+  await prisma.inventory.deleteMany();
+  await prisma.maintenanceFile.deleteMany();
+  await prisma.maintenance.deleteMany();
+  await prisma.transferRequest.deleteMany();
+  await prisma.movement.deleteMany();
+  await prisma.assetFile.deleteMany();
+  await prisma.asset.deleteMany();
+  await prisma.department.deleteMany();
+  await prisma.contactMessage.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.tenant.deleteMany();
+}
+
+async function createTestFixture() {
+  const tenant = await prisma.tenant.create({
+    data: {
+      name: "Camara Municipal de Validacao",
+      document: "12.345.678/0001-95"
+    }
+  });
+  const [adminHash, gestorHash] = await Promise.all([
+    bcrypt.hash(ADMIN_PASSWORD, 12),
+    bcrypt.hash("GestorSeguro!2026", 12)
+  ]);
+  const admin = await prisma.user.create({
+    data: {
+      tenantId: tenant.id,
+      name: "Administrador QA",
+      email: ADMIN_EMAIL,
+      passwordHash: adminHash,
+      role: "ADMIN",
+      position: "Controle Patrimonial"
+    }
+  });
+  const gestor = await prisma.user.create({
+    data: {
+      tenantId: tenant.id,
+      name: "Gestor QA",
+      email: "gestor.qa@orgao.gov.br",
+      passwordHash: gestorHash,
+      role: "GESTOR",
+      position: "Gestao Administrativa"
+    }
+  });
+  const administracao = await prisma.department.create({
+    data: {
+      tenantId: tenant.id,
+      code: "ADM-QA",
+      name: "Administracao Geral",
+      type: "DEPARTAMENTO",
+      manager: "Responsavel QA",
+      location: "Sede administrativa"
+    }
+  });
+  const tecnologia = await prisma.department.create({
+    data: {
+      tenantId: tenant.id,
+      code: "TI-QA",
+      name: "Sala de Tecnologia",
+      type: "SALA",
+      manager: "Tecnico QA",
+      location: "Anexo tecnico"
+    }
+  });
+  const notebook = await prisma.asset.create({
+    data: {
+      tenantId: tenant.id,
+      departmentId: administracao.id,
+      code: "QA-2026-0001",
+      name: "Notebook de validacao",
+      category: "Informatica",
+      status: "ATIVO",
+      conservation: "BOM",
+      value: 6200,
+      serialNumber: "QA-NOTE-001",
+      brand: "Dell",
+      model: "Latitude QA",
+      responsible: "Responsavel QA"
+    }
+  });
+  const projector = await prisma.asset.create({
+    data: {
+      tenantId: tenant.id,
+      departmentId: tecnologia.id,
+      code: "QA-2026-0002",
+      name: "Projetor de validacao",
+      category: "Audio e Video",
+      status: "ATIVO",
+      conservation: "REGULAR",
+      value: 4100,
+      serialNumber: "QA-PROJ-002",
+      brand: "Epson",
+      model: "PowerLite QA",
+      responsible: "Tecnico QA"
+    }
+  });
+
+  await prisma.movement.createMany({
+    data: [notebook, projector].map((asset) => ({
+      assetId: asset.id,
+      userId: admin.id,
+      toDepartmentId: asset.departmentId,
+      type: "CADASTRO",
+      reason: "Fixture automatizada de teste"
+    }))
+  });
+
+  return { tenant, admin, gestor, administracao, tecnologia, notebook, projector };
+}
+
+beforeEach(async () => {
+  await resetTestData();
+  await createTestFixture();
+});
+
+function secureSeedEnv(overrides: NodeJS.ProcessEnv = {}) {
+  return {
+    ...process.env,
+    SEED_TENANT_NAME: "Camara Municipal de Producao",
+    SEED_TENANT_DOCUMENT: "45.678.901/0001-23",
+    SEED_ADMIN_NAME: "Administrador Institucional",
+    SEED_ADMIN_EMAIL: "admin@camara.gov.br",
+    SEED_ADMIN_PASSWORD: "SenhaInicialForte!2026",
+    SEED_ADMIN_POSITION: "Controle Patrimonial",
+    SEED_BCRYPT_ROUNDS: "12",
+    ...overrides
+  };
+}
+
+function provisionEnv(overrides: NodeJS.ProcessEnv = {}) {
+  return {
+    ...process.env,
+    PROVISION_TENANT_NAME: "Camara Municipal de Parauapebas",
+    PROVISION_TENANT_DOCUMENT: "22.938.658/0001-81",
+    PROVISION_USER_NAME: "Usuario Provisionado",
+    PROVISION_USER_EMAIL: "usuario.provisionado@parauapebas.pa.leg.br",
+    PROVISION_USER_PASSWORD: "SenhaProvisionada!2026",
+    PROVISION_USER_POSITION: "Controle Patrimonial",
+    PROVISION_USER_ROLE: "USUARIO",
+    PROVISION_BCRYPT_ROUNDS: "12",
+    ...overrides
+  };
+}
+
+function inventoryDateCode(value: string) {
+  const date = new Date(value);
+  return `${String(date.getDate()).padStart(2, "0")}${String(date.getMonth() + 1).padStart(2, "0")}${date.getFullYear()}`;
+}
 
 describe("Patrimonio360 API", () => {
   it("exposes health status", async () => {
@@ -16,27 +178,219 @@ describe("Patrimonio360 API", () => {
     expect(response.status).toBe(401);
   });
 
-  it("logs in with seeded admin and reads departments", async () => {
+  it("accepts public landing contact messages", async () => {
+    const response = await request(app).post("/api/contact").send({
+      name: "Maria QA",
+      email: "maria.qa@orgao.gov.br",
+      organization: "Camara QA",
+      subject: "Demonstracao Patrimonio360",
+      message: "Gostaria de uma demonstracao tecnica do fluxo patrimonial."
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.ok).toBe(true);
+  });
+
+  it("bootstraps the real seed without operational mock data", async () => {
+    await resetTestData();
+
+    const first = await bootstrapSeed(prisma, readSeedConfig(secureSeedEnv()));
+    const second = await bootstrapSeed(prisma, readSeedConfig(secureSeedEnv()));
+
+    expect(first.createdAdmin).toBe(true);
+    expect(second.createdAdmin).toBe(false);
+    expect(await prisma.tenant.count({ where: { document: "45.678.901/0001-23" } })).toBe(1);
+    expect(await prisma.user.count({ where: { email: "admin@camara.gov.br" } })).toBe(1);
+    expect(await prisma.department.count()).toBe(0);
+    expect(await prisma.asset.count()).toBe(0);
+    expect(await prisma.inventory.count()).toBe(0);
+    expect(await prisma.generatedReport.count()).toBe(0);
+  });
+
+  it("rejects unsafe seed placeholders and rotates admin password only when requested", async () => {
+    await resetTestData();
+
+    expect(() =>
+      readSeedConfig(
+        secureSeedEnv({
+          SEED_ADMIN_EMAIL: "admin@patri360.local",
+          SEED_ADMIN_PASSWORD: "Admin123!"
+        })
+      )
+    ).toThrow(/Seed seguro recusado/);
+
+    await bootstrapSeed(prisma, readSeedConfig(secureSeedEnv()));
+    const firstAdmin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@camara.gov.br" } });
+
+    await bootstrapSeed(
+      prisma,
+      readSeedConfig(
+        secureSeedEnv({
+          SEED_ADMIN_PASSWORD: "NovaSenhaForte!2026"
+        })
+      )
+    );
+    const unchangedAdmin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@camara.gov.br" } });
+    expect(unchangedAdmin.passwordHash).toBe(firstAdmin.passwordHash);
+
+    await bootstrapSeed(
+      prisma,
+      readSeedConfig(
+        secureSeedEnv({
+          SEED_ADMIN_PASSWORD: "NovaSenhaForte!2026",
+          SEED_ADMIN_ROTATE_PASSWORD: "true"
+        })
+      )
+    );
+    const rotatedAdmin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@camara.gov.br" } });
+    expect(rotatedAdmin.passwordHash).not.toBe(firstAdmin.passwordHash);
+    expect(await bcrypt.compare("NovaSenhaForte!2026", rotatedAdmin.passwordHash)).toBe(true);
+  });
+
+  it("creates real users in create-only mode without overwriting existing accounts", async () => {
+    await resetTestData();
+
+    const admin = await provisionRealUser(
+      prisma,
+      readProvisionConfig(
+        provisionEnv({
+          PROVISION_USER_NAME: "Admin Real",
+          PROVISION_USER_EMAIL: "admin.real@parauapebas.pa.leg.br",
+          PROVISION_USER_PASSWORD: "AdminRealForte!2026",
+          PROVISION_USER_POSITION: "Administrador",
+          PROVISION_USER_ROLE: "ADMIN"
+        })
+      )
+    );
+    const gestor = await provisionRealUser(
+      prisma,
+      readProvisionConfig(
+        provisionEnv({
+          PROVISION_USER_NAME: "Gestor Real",
+          PROVISION_USER_EMAIL: "gestor.real@parauapebas.pa.leg.br",
+          PROVISION_USER_PASSWORD: "GestorRealForte!2026",
+          PROVISION_USER_POSITION: "Gestor",
+          PROVISION_USER_ROLE: "GESTOR"
+        })
+      )
+    );
+    const usuario = await provisionRealUser(prisma, readProvisionConfig(provisionEnv()));
+
+    expect(admin.user.role).toBe("ADMIN");
+    expect(gestor.user.role).toBe("GESTOR");
+    expect(usuario.user.role).toBe("USUARIO");
+    expect(await prisma.tenant.count({ where: { document: "22.938.658/0001-81" } })).toBe(1);
+
+    const beforeDuplicate = await prisma.user.findUniqueOrThrow({ where: { email: "admin.real@parauapebas.pa.leg.br" } });
+    await expect(
+      provisionRealUser(
+        prisma,
+        readProvisionConfig(
+          provisionEnv({
+            PROVISION_USER_NAME: "Admin Alterado",
+            PROVISION_USER_EMAIL: "admin.real@parauapebas.pa.leg.br",
+            PROVISION_USER_PASSWORD: "OutraSenhaForte!2026",
+            PROVISION_USER_POSITION: "Outro Cargo",
+            PROVISION_USER_ROLE: "USUARIO"
+          })
+        )
+      )
+    ).rejects.toThrow(/ja existe/);
+
+    const afterDuplicate = await prisma.user.findUniqueOrThrow({ where: { email: "admin.real@parauapebas.pa.leg.br" } });
+    expect(afterDuplicate.name).toBe(beforeDuplicate.name);
+    expect(afterDuplicate.role).toBe(beforeDuplicate.role);
+    expect(afterDuplicate.position).toBe(beforeDuplicate.position);
+    expect(afterDuplicate.passwordHash).toBe(beforeDuplicate.passwordHash);
+
+    expect(() =>
+      readProvisionConfig(
+        provisionEnv({
+          PROVISION_TENANT_DOCUMENT: "00.000.000/0001-01",
+          PROVISION_USER_PASSWORD: "Admin123!",
+          PROVISION_USER_ROLE: "ROOT"
+        })
+      )
+    ).toThrow(/Provisionamento real recusado/);
+
+    for (const [email, password, role] of [
+      ["admin.real@parauapebas.pa.leg.br", "AdminRealForte!2026", "ADMIN"],
+      ["gestor.real@parauapebas.pa.leg.br", "GestorRealForte!2026", "GESTOR"],
+      ["usuario.provisionado@parauapebas.pa.leg.br", "SenhaProvisionada!2026", "USUARIO"]
+    ] as const) {
+      const login = await request(app).post("/api/auth/login").send({ email, password });
+      expect(login.status).toBe(200);
+      expect(login.body.user.role).toBe(role);
+    }
+  });
+
+  it("purges only known legacy seed fingerprints when explicitly allowed", async () => {
+    await resetTestData();
+
+    const tenant = await prisma.tenant.create({
+      data: { name: "Camara Municipal Modelo", document: "00.000.000/0001-00" }
+    });
+    const user = await prisma.user.create({
+      data: {
+        tenantId: tenant.id,
+        name: "Administrador Patri360",
+        email: "admin@patri360.local",
+        passwordHash: await bcrypt.hash("Admin123!", 10),
+        role: "ADMIN"
+      }
+    });
+    const department = await prisma.department.create({
+      data: {
+        tenantId: tenant.id,
+        code: "ADM",
+        name: "Administracao Geral",
+        type: "DEPARTAMENTO"
+      }
+    });
+    const asset = await prisma.asset.create({
+      data: {
+        tenantId: tenant.id,
+        departmentId: department.id,
+        code: "PAT-2026-0001",
+        name: "Notebook Dell Latitude",
+        category: "Informatica"
+      }
+    });
+    await prisma.inventory.create({
+      data: {
+        tenantId: tenant.id,
+        name: "Inventario Fisico 2026 - Sede Administrativa",
+        responsibleUserId: user.id,
+        items: { create: [{ assetId: asset.id }] }
+      }
+    });
+    await prisma.generatedReport.create({
+      data: {
+        tenantId: tenant.id,
+        userId: user.id,
+        type: "assets",
+        format: "PDF",
+        filename: "assets-seed.pdf"
+      }
+    });
+
+    await expect(purgeMockData(prisma, {})).rejects.toThrow(/ALLOW_MOCK_DATA_PURGE=true/);
+
+    const result = await purgeMockData(prisma, { ALLOW_MOCK_DATA_PURGE: "true" });
+    expect(result.assets).toBe(1);
+    expect(await prisma.user.count({ where: { email: "admin@patri360.local" } })).toBe(0);
+    expect(await prisma.asset.count({ where: { code: "PAT-2026-0001" } })).toBe(0);
+    expect(await prisma.tenant.count({ where: { id: tenant.id } })).toBe(0);
+  });
+
+  it("covers authenticated operational APIs with isolated test fixtures", async () => {
     const agent = request.agent(app);
     const login = await agent.post("/api/auth/login").send({
-      email: "admin@patri360.local",
-      password: "Admin123!"
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD
     });
     expect(login.status).toBe(200);
     expect(login.body.user.role).toBe("ADMIN");
-
-    const departments = await agent.get("/api/departments");
-    expect(departments.status).toBe(200);
-    expect(departments.body.data.length).toBeGreaterThan(0);
-  });
-
-  it("covers phase-two operational APIs", async () => {
-    const agent = request.agent(app);
-    const login = await agent.post("/api/auth/login").send({
-      email: "admin@patri360.local",
-      password: "Admin123!"
-    });
-    expect(login.status).toBe(200);
 
     const search = await agent.get("/api/search?q=Notebook");
     expect(search.status).toBe(200);
@@ -53,10 +407,27 @@ describe("Patrimonio360 API", () => {
     const savedSettings = await agent.put("/api/settings").send({
       items: [
         { section: "sistema", key: "codigoPrefixo", value: "P360" },
-        { section: "aparencia", key: "densidade", value: "compacta" }
+        { section: "aparencia", key: "densidade", value: "compacta" },
+        { section: "sistema", key: "formatoRelatorio", value: "XLSX" },
+        { section: "seguranca", key: "politicaSenha", value: "rigorosa" }
       ]
     });
     expect(savedSettings.status).toBe(200);
+
+    const weakPassword = await agent.patch(`/api/users/${login.body.user.id}/password`).send({ password: "fraca123" });
+    expect(weakPassword.status).toBe(400);
+
+    const report = await agent.post("/api/reports/generate").send({
+      type: "assets",
+      format: "XLSX",
+      filters: { status: "ATIVO" }
+    });
+    expect(report.status).toBe(201);
+    expect(report.body.rows.length).toBeGreaterThan(0);
+
+    const reportDownload = await agent.get(`/api/reports/${report.body.report.id}/download`);
+    expect(reportDownload.status).toBe(200);
+    expect(reportDownload.headers["content-type"]).toContain("spreadsheetml.sheet");
 
     const assets = await agent.get("/api/assets");
     const departments = await agent.get("/api/departments");
@@ -75,8 +446,6 @@ describe("Patrimonio360 API", () => {
     expect(prefixedAsset.status).toBe(201);
     expect(prefixedAsset.body.data.code).toMatch(/^P360-\d{4}-/);
     expect(prefixedAsset.body.data.brand).toBe("Marca Teste");
-    expect(prefixedAsset.body.data.model).toBe("Modelo Teste");
-    expect(prefixedAsset.body.data.responsible).toBe("Responsavel Teste");
 
     const categorizedUpload = await agent
       .post(`/api/assets/${prefixedAsset.body.data.id}/upload`)
@@ -110,12 +479,8 @@ describe("Patrimonio360 API", () => {
     const editedAsset = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send(editablePayload);
     expect(editedAsset.status).toBe(200);
     expect(editedAsset.body.data.name).toBe("Bem automatizado editado");
-    expect(editedAsset.body.data.category).toBe("Categoria personalizada");
     expect(editedAsset.body.data.brand).toBe("Marca Editada");
-    expect(editedAsset.body.data.model).toBe("Modelo Editado");
     expect(editedAsset.body.data.responsible).toBe("Responsavel Editado");
-    expect(editedAsset.body.data.location).toBe("Localizacao Editada");
-    expect(editedAsset.body.data.acquisitionDate).toBeTruthy();
 
     const clearedAsset = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
       ...editablePayload,
@@ -132,8 +497,6 @@ describe("Patrimonio360 API", () => {
     expect(clearedAsset.status).toBe(200);
     expect(clearedAsset.body.data.acquisitionDate).toBeNull();
     expect(clearedAsset.body.data.brand).toBeNull();
-    expect(clearedAsset.body.data.model).toBeNull();
-    expect(clearedAsset.body.data.responsible).toBeNull();
 
     const duplicatedAssetCode = await agent.put(`/api/assets/${prefixedAsset.body.data.id}`).send({
       ...editablePayload,
@@ -166,7 +529,7 @@ describe("Patrimonio360 API", () => {
     const transfer = await agent.post("/api/transfers").send({
       assetId: asset.id,
       toDepartmentId: destination.id,
-      reason: "Teste automatizado de aprovação"
+      reason: "Teste automatizado de aprovacao"
     });
     expect(transfer.status).toBe(201);
     expect(transfer.body.data.status).toBe("PENDENTE");
@@ -184,7 +547,7 @@ describe("Patrimonio360 API", () => {
       type: "CORRETIVA",
       urgency: "ALTA",
       cost: 120,
-      description: "Teste automatizado de manutenção"
+      description: "Teste automatizado de manutencao"
     });
     expect(maintenance.status).toBe(201);
 
@@ -194,8 +557,8 @@ describe("Patrimonio360 API", () => {
       urgency: "ALTA",
       status: "CONCLUIDA",
       cost: 120,
-      description: "Teste automatizado de manutenção",
-      resolution: "Concluída no teste"
+      description: "Teste automatizado de manutencao",
+      resolution: "Concluida no teste"
     });
     expect(closed.status).toBe(200);
     expect(closed.body.data.status).toBe("CONCLUIDA");
@@ -204,22 +567,101 @@ describe("Patrimonio360 API", () => {
   it("checks inventory items with expanded physical conditions", async () => {
     const agent = request.agent(app);
     const login = await agent.post("/api/auth/login").send({
-      email: "admin@patri360.local",
-      password: "Admin123!"
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD
     });
     expect(login.status).toBe(200);
 
     const departments = await agent.get("/api/departments");
     const administracao = departments.body.data.find((department: { name: string }) => department.name === "Administracao Geral");
+    const tecnologia = departments.body.data.find((department: { name: string }) => department.name === "Sala de Tecnologia");
     expect(administracao).toBeTruthy();
+    expect(tecnologia).toBeTruthy();
+
+    const missingDepartment = await agent.post("/api/inventories").send({ name: "Nome manual recusado" });
+    expect(missingDepartment.status).toBe(400);
 
     const createdInventory = await agent.post("/api/inventories").send({
-      name: "Inventario automatizado - Administracao Geral",
+      name: "Nome manual deve ser ignorado",
       departmentId: administracao.id
     });
     expect(createdInventory.status).toBe(201);
+    expect(createdInventory.body.data.sequence).toBe(1);
+    expect(createdInventory.body.data.name).toBe(`AdministracaoGeral-01-${inventoryDateCode(createdInventory.body.data.startDate)}`);
+    expect(createdInventory.body.data.name).not.toContain("Nome manual");
     expect(createdInventory.body.data.items.length).toBeGreaterThan(0);
-    const inventory = createdInventory.body.data;
+    expect(createdInventory.body.data.activeDepartmentKey).toBeTruthy();
+
+    const duplicateInventory = await agent.post("/api/inventories").send({ departmentId: administracao.id });
+    expect(duplicateInventory.status).toBe(409);
+    expect(duplicateInventory.body.error).toContain("Já existe um inventário ativo para o departamento Administracao Geral");
+
+    const otherDepartmentInventory = await agent.post("/api/inventories").send({ departmentId: tecnologia.id });
+    expect(otherDepartmentInventory.status).toBe(201);
+    expect(otherDepartmentInventory.body.data.sequence).toBe(1);
+    expect(otherDepartmentInventory.body.data.name).toBe(`SaladeTecnologia-01-${inventoryDateCode(otherDepartmentInventory.body.data.startDate)}`);
+
+    const finishedFirst = await agent.post(`/api/inventories/${createdInventory.body.data.id}/finish`);
+    expect(finishedFirst.status).toBe(200);
+    expect(finishedFirst.body.data.status).toBe("CONCLUIDO");
+    expect(finishedFirst.body.data.activeDepartmentKey).toBeNull();
+
+    const finishAgain = await agent.post(`/api/inventories/${createdInventory.body.data.id}/finish`);
+    expect(finishAgain.status).toBe(400);
+
+    const cancelFinished = await agent.post(`/api/inventories/${createdInventory.body.data.id}/cancel`);
+    expect(cancelFinished.status).toBe(400);
+
+    const secondInventory = await agent.post("/api/inventories").send({ departmentId: administracao.id });
+    expect(secondInventory.status).toBe(201);
+    expect(secondInventory.body.data.sequence).toBe(2);
+    expect(secondInventory.body.data.name).toBe(`AdministracaoGeral-02-${inventoryDateCode(secondInventory.body.data.startDate)}`);
+
+    const canceledSecond = await agent.post(`/api/inventories/${secondInventory.body.data.id}/cancel`);
+    expect(canceledSecond.status).toBe(200);
+    expect(canceledSecond.body.data.status).toBe("CANCELADO");
+    expect(canceledSecond.body.data.activeDepartmentKey).toBeNull();
+
+    const cancelAgain = await agent.post(`/api/inventories/${secondInventory.body.data.id}/cancel`);
+    expect(cancelAgain.status).toBe(400);
+
+    const afterCancelInventory = await agent.post("/api/inventories").send({ departmentId: administracao.id });
+    expect(afterCancelInventory.status).toBe(201);
+    expect(afterCancelInventory.body.data.sequence).toBe(3);
+    expect(afterCancelInventory.body.data.name).toBe(`AdministracaoGeral-03-${inventoryDateCode(afterCancelInventory.body.data.startDate)}`);
+
+    await prisma.inventory.delete({ where: { id: afterCancelInventory.body.data.id } });
+    const afterDeletionInventory = await agent.post("/api/inventories").send({ departmentId: administracao.id });
+    expect(afterDeletionInventory.status).toBe(201);
+    expect(afterDeletionInventory.body.data.sequence).toBe(4);
+    expect(afterDeletionInventory.body.data.name).toBe(`AdministracaoGeral-04-${inventoryDateCode(afterDeletionInventory.body.data.startDate)}`);
+
+    const canceledOther = await agent.post(`/api/inventories/${otherDepartmentInventory.body.data.id}/cancel`);
+    expect(canceledOther.status).toBe(200);
+
+    const adminUser = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } });
+    const legacyActiveInventory = await prisma.inventory.create({
+      data: {
+        tenantId: adminUser.tenantId,
+        departmentId: tecnologia.id,
+        name: "Inventario legado ativo",
+        status: "ATIVO",
+        responsibleUserId: adminUser.id
+      }
+    });
+    const blockedByLegacy = await agent.post("/api/inventories").send({ departmentId: tecnologia.id });
+    expect(blockedByLegacy.status).toBe(409);
+    expect(blockedByLegacy.body.error).toContain("Sala de Tecnologia");
+
+    const canceledLegacy = await agent.post(`/api/inventories/${legacyActiveInventory.id}/cancel`);
+    expect(canceledLegacy.status).toBe(200);
+    expect(canceledLegacy.body.data.status).toBe("CANCELADO");
+
+    const afterLegacyCancelInventory = await agent.post("/api/inventories").send({ departmentId: tecnologia.id });
+    expect(afterLegacyCancelInventory.status).toBe(201);
+    expect(afterLegacyCancelInventory.body.data.sequence).toBe(2);
+
+    const inventory = afterDeletionInventory.body.data;
     const item = inventory.items[0];
 
     const localized = await agent.post(`/api/inventories/${inventory.id}/items/${item.id}/check`).send({

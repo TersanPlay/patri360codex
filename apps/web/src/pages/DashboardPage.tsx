@@ -8,7 +8,7 @@ import { RecentMovementsCard } from "../components/dashboard/RecentMovementsCard
 import { Button } from "../components/ui/Button";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { Skeleton } from "../components/ui/Skeleton";
-import { api } from "../lib/api";
+import { api, websocketUrl } from "../lib/api";
 
 type Dashboard = {
   metrics: {
@@ -67,7 +67,7 @@ export function DashboardPage() {
     const load = () => void api<Dashboard>("/api/dashboard").then(setData);
     load();
 
-    const ws = new WebSocket("ws://localhost:4000/ws/dashboard");
+    const ws = new WebSocket(websocketUrl("/ws/dashboard"));
     ws.onopen = () => setLive(true);
     ws.onmessage = (event) => {
       const payload = JSON.parse(event.data) as { type: string; dashboard: Dashboard };

@@ -41,7 +41,7 @@ export const settingCatalog: SettingDefinition[] = [
     key: "formatoRelatorio",
     defaultValue: "PDF",
     kind: "select",
-    options: ["PDF", "CSV", "XLS"]
+    options: ["PDF", "CSV", "XLSX"]
   },
   { section: "sistema", key: "bloquearInventarioConcluido", defaultValue: "ativo", kind: "toggle" },
   { section: "aparencia", key: "background", defaultValue: "#fdfdfd", kind: "color" },
@@ -91,6 +91,7 @@ export function normalizeSettingValue(section: string, key: string, value: unkno
   }
 
   if (definition.kind === "select") {
+    if (section === "sistema" && key === "formatoRelatorio" && text === "XLS") return "XLSX";
     if (definition.options?.includes(text)) return text;
     throw settingError(`Valor invalido para ${section}.${key}.`);
   }
@@ -158,4 +159,25 @@ export async function getSettingValue(tenantId: string, section: string, key: st
     select: { value: true }
   });
   return saved?.value ?? definition.defaultValue;
+}
+
+export async function validatePasswordForTenant(tenantId: string, password: string) {
+  const policy = await getSettingValue(tenantId, "seguranca", "politicaSenha");
+  const failures: string[] = [];
+
+  if (password.length < 8) failures.push("mínimo de 8 caracteres");
+  if (policy === "forte" || policy === "rigorosa") {
+    if (!/[A-Z]/.test(password)) failures.push("uma letra maiúscula");
+    if (!/[a-z]/.test(password)) failures.push("uma letra minúscula");
+    if (!/\d/.test(password)) failures.push("um número");
+    if (!/[^A-Za-z0-9]/.test(password)) failures.push("um caractere especial");
+  }
+  if (policy === "rigorosa") {
+    if (password.length < 12) failures.push("mínimo de 12 caracteres");
+    if (/\s/.test(password)) failures.push("sem espaços em branco");
+  }
+
+  if (failures.length) {
+    throw settingError(`Senha fora da política ${policy}: ${failures.join(", ")}.`);
+  }
 }
