@@ -43,7 +43,7 @@ export function CustomSelect({
         <ChevronDown className={clsx("h-4 w-4 transition", open && "rotate-180")} />
       </button>
       {open && !disabled ? (
-        <div className="absolute z-30 mt-2 max-h-64 w-full overflow-auto rounded-md border border-line bg-white/95 p-1 shadow-glass backdrop-blur-xl">
+        <div className="absolute z-50 mt-2 max-h-72 min-w-full overflow-auto rounded-md border border-line bg-[#fdfdfd]/95 p-1 shadow-glass backdrop-blur-xl">
           {options.map((option) => (
             <button
               key={option.value}

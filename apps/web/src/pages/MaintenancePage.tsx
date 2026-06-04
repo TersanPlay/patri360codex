@@ -161,7 +161,7 @@ export function MaintenancePage() {
               <Field label="Tipo">
                 <CustomSelect value={form.type} onChange={(value) => setForm({ ...form, type: value })} options={typeOptions} />
               </Field>
-              <Field label="Urgência">
+              <Field label="Urgência" className="min-w-0">
                 <CustomSelect value={form.urgency} onChange={(value) => setForm({ ...form, urgency: value })} options={urgencyOptions} />
               </Field>
             </div>
@@ -187,15 +187,15 @@ export function MaintenancePage() {
         </Panel>
 
         <div className="space-y-4">
-          <Panel className="p-5">
-            <div className="grid gap-3 lg:grid-cols-[180px_180px_auto]">
-              <Field label="Status">
+          <Panel className="relative z-20 overflow-visible p-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(160px,220px)_minmax(160px,220px)_auto]">
+              <Field label="Status" className="min-w-0">
                 <CustomSelect value={filters.status} onChange={(value) => setFilters({ ...filters, status: value })} options={[{ label: "Todos", value: "" }, ...statusOptions]} />
               </Field>
               <Field label="Urgência">
                 <CustomSelect value={filters.urgency} onChange={(value) => setFilters({ ...filters, urgency: value })} options={[{ label: "Todas", value: "" }, ...urgencyOptions]} />
               </Field>
-              <div className="flex items-end">
+              <div className="flex min-w-0 items-end sm:col-span-2 lg:col-span-1">
                 <Button variant="secondary" className="w-full" onClick={() => setFilters({ status: "", urgency: "" })}>
                   <RotateCcw className="h-4 w-4" />
                   Limpar

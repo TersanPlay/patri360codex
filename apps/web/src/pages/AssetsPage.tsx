@@ -17,9 +17,7 @@ const emptyFilters = {
   status: "",
   category: "",
   conservation: "",
-  supplier: "",
-  valueMin: "",
-  valueMax: "",
+  valueRange: "",
   acquiredFrom: "",
   acquiredTo: "",
   hasFiles: ""
@@ -36,11 +34,51 @@ const statusOptions = [
 const categoryOptions = ["Informatica", "Mobiliario", "Audio e Video", "Arquivo", "Veiculos", "Outros"].map((value) => ({ label: value, value }));
 const conservationOptions = ["OTIMO", "BOM", "REGULAR", "RUIM"].map((value) => ({ label: value, value }));
 
+function parseMoneySegment(value: string) {
+  const sanitized = value.trim().replace(/[^\d.,]/g, "");
+  if (!sanitized) return Number.NaN;
+  const hasComma = sanitized.includes(",");
+  const dotMatches = sanitized.match(/\./g) ?? [];
+  const normalized = hasComma
+    ? sanitized.replace(/\./g, "").replace(",", ".")
+    : dotMatches.length > 1 || /^\d{1,3}(\.\d{3})+$/.test(sanitized)
+      ? sanitized.replace(/\./g, "")
+      : sanitized;
+  return Number(normalized);
+}
+
+function parseValueRange(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return { valueMin: "", valueMax: "", error: "" };
+
+  const parts = trimmed.split("-").map((part) => part.trim());
+  if (parts.length > 2 || parts.some((part) => !part)) {
+    return { valueMin: "", valueMax: "", error: "Use o formato 1000-5000 ou informe apenas o valor mínimo." };
+  }
+
+  const valueMin = parseMoneySegment(parts[0]);
+  const valueMax = parts[1] ? parseMoneySegment(parts[1]) : Number.NaN;
+  if (!Number.isFinite(valueMin) || valueMin < 0 || (parts[1] && (!Number.isFinite(valueMax) || valueMax < 0))) {
+    return { valueMin: "", valueMax: "", error: "Informe uma faixa de valor válida." };
+  }
+
+  if (parts[1] && valueMax < valueMin) {
+    return { valueMin: "", valueMax: "", error: "O valor máximo deve ser maior ou igual ao mínimo." };
+  }
+
+  return {
+    valueMin: String(valueMin),
+    valueMax: parts[1] ? String(valueMax) : "",
+    error: ""
+  };
+}
+
 export function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [filters, setFilters] = useState(emptyFilters);
   const [loading, setLoading] = useState(true);
+  const parsedValueRange = useMemo(() => parseValueRange(filters.valueRange), [filters.valueRange]);
 
   useEffect(() => {
     void api<{ data: Department[] }>("/api/departments").then((response) => setDepartments(response.data));
@@ -48,17 +86,25 @@ export function AssetsPage() {
 
   useEffect(() => {
     const timeout = window.setTimeout(async () => {
+      if (parsedValueRange.error) {
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       const params = new URLSearchParams();
       Object.entries(filters).forEach(([key, value]) => {
+        if (key === "valueRange") return;
         if (value) params.set(key, value);
       });
+      if (parsedValueRange.valueMin) params.set("valueMin", parsedValueRange.valueMin);
+      if (parsedValueRange.valueMax) params.set("valueMax", parsedValueRange.valueMax);
       const response = await api<{ data: Asset[] }>(`/api/assets?${params}`);
       setAssets(response.data);
       setLoading(false);
     }, 200);
     return () => window.clearTimeout(timeout);
-  }, [filters]);
+  }, [filters, parsedValueRange.error, parsedValueRange.valueMax, parsedValueRange.valueMin]);
 
   const departmentOptions = useMemo(
     () => [{ label: "Todos", value: "" }, ...departments.map((department) => ({ label: department.name, value: department.id }))],
@@ -86,46 +132,37 @@ export function AssetsPage() {
           </div>
         }
       />
-      <Panel className="mb-4 p-5">
-        <div className="grid gap-3 xl:grid-cols-[1fr_240px_180px_180px]">
-          <Field label="Busca">
+      <Panel className="relative z-20 mb-4 overflow-visible p-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-12">
+          <Field label="Busca" className="min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-4">
             <Input value={filters.search} onChange={(event) => update("search", event.target.value)} placeholder="código, nome, série..." />
           </Field>
-          <Field label="Departamento">
+          <Field label="Departamento" className="min-w-0 xl:col-span-3">
             <CustomSelect value={filters.departmentId} onChange={(value) => update("departmentId", value)} options={departmentOptions} />
           </Field>
-          <Field label="Status">
+          <Field label="Status" className="min-w-0 xl:col-span-2">
             <CustomSelect value={filters.status} onChange={(value) => update("status", value)} options={statusOptions} />
           </Field>
-          <Field label="Categoria">
+          <Field label="Categoria" className="min-w-0 xl:col-span-3">
             <CustomSelect value={filters.category} onChange={(value) => update("category", value)} options={[{ label: "Todas", value: "" }, ...categoryOptions]} />
           </Field>
-        </div>
-
-        <div className="mt-3 grid gap-3 xl:grid-cols-[180px_1fr_150px_150px_170px_170px_160px_auto]">
-          <Field label="Conservação">
+          <Field label="Conservação" className="min-w-0 xl:col-span-2">
             <CustomSelect
               value={filters.conservation}
               onChange={(value) => update("conservation", value)}
               options={[{ label: "Todas", value: "" }, ...conservationOptions]}
             />
           </Field>
-          <Field label="Fornecedor">
-            <Input value={filters.supplier} onChange={(event) => update("supplier", event.target.value)} placeholder="nome do fornecedor" />
+          <Field label="Faixa de valor" className="min-w-0 xl:col-span-2">
+            <Input inputMode="decimal" value={filters.valueRange} onChange={(event) => update("valueRange", event.target.value)} placeholder="ex.: 1000-5000" />
           </Field>
-          <Field label="Valor mín.">
-            <Input type="number" min="0" value={filters.valueMin} onChange={(event) => update("valueMin", event.target.value)} />
-          </Field>
-          <Field label="Valor máx.">
-            <Input type="number" min="0" value={filters.valueMax} onChange={(event) => update("valueMax", event.target.value)} />
-          </Field>
-          <Field label="Aquisição de">
+          <Field label="Aquisição de" className="min-w-0 xl:col-span-2">
             <Input type="date" value={filters.acquiredFrom} onChange={(event) => update("acquiredFrom", event.target.value)} />
           </Field>
-          <Field label="Aquisição até">
+          <Field label="Aquisição até" className="min-w-0 xl:col-span-2">
             <Input type="date" value={filters.acquiredTo} onChange={(event) => update("acquiredTo", event.target.value)} />
           </Field>
-          <Field label="Anexos">
+          <Field label="Anexos" className="min-w-0 xl:col-span-2">
             <CustomSelect
               value={filters.hasFiles}
               onChange={(value) => update("hasFiles", value)}
@@ -136,13 +173,16 @@ export function AssetsPage() {
               ]}
             />
           </Field>
-          <div className="flex items-end">
+          <div className="flex min-w-0 items-end sm:col-span-2 lg:col-span-1 xl:col-span-2">
             <Button type="button" variant="secondary" className="w-full" onClick={() => setFilters(emptyFilters)}>
               <RotateCcw className="h-4 w-4" />
               Limpar
             </Button>
           </div>
         </div>
+        {parsedValueRange.error ? (
+          <p className="mt-3 rounded-md border border-danger/20 bg-danger/5 px-3 py-2 font-mono text-xs text-danger">{parsedValueRange.error}</p>
+        ) : null}
       </Panel>
       {loading ? (
         <Panel className="p-6">

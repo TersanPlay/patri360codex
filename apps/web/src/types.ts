@@ -204,6 +204,30 @@ export type Setting = {
   value: string;
 };
 
+export type BackupRecord = {
+  id: string;
+  filename: string;
+  type: "MANUAL" | "AUTOMATICO" | "PRE_RESTORE" | string;
+  status: "PROCESSANDO" | "SUCESSO" | "ERRO" | string;
+  size: number;
+  notes?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+  user?: Pick<User, "name" | "email"> | null;
+};
+
+export type BackupSummary = {
+  lastBackup?: BackupRecord | null;
+  totalBackups: number;
+  totalSize: number;
+  totalSizeLabel: string;
+  settings: {
+    backupAutomatico?: string;
+    backupHorario?: string;
+    backupRetencao?: string;
+  };
+};
+
 export type AuditLog = {
   id: string;
   action: string;

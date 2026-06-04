@@ -44,6 +44,9 @@ export const settingCatalog: SettingDefinition[] = [
     options: ["PDF", "CSV", "XLSX"]
   },
   { section: "sistema", key: "bloquearInventarioConcluido", defaultValue: "ativo", kind: "toggle" },
+  { section: "sistema", key: "backupAutomatico", defaultValue: "ativo", kind: "toggle" },
+  { section: "sistema", key: "backupHorario", defaultValue: "02:00", kind: "text" },
+  { section: "sistema", key: "backupRetencao", defaultValue: "5", kind: "number" },
   { section: "aparencia", key: "background", defaultValue: "#fdfdfd", kind: "color" },
   { section: "aparencia", key: "accentColor", defaultValue: "#0f766e", kind: "color" },
   {
@@ -116,6 +119,11 @@ export function normalizeSettingValue(section: string, key: string, value: unkno
       .slice(0, 8);
     if (!normalized) throw settingError("Prefixo patrimonial nao pode ficar vazio.");
     return normalized;
+  }
+
+  if (section === "sistema" && key === "backupHorario") {
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) return text;
+    throw settingError("Horario de backup invalido. Use HH:mm.");
   }
 
   if (!text) {

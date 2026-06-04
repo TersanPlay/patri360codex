@@ -12,4 +12,6 @@ apps/api/prisma/test.db
 apps/api/prisma/test.db-journal
 apps/api/uploads/*
 !apps/api/uploads/.gitkeep
+apps/api/backups/*
+!apps/api/backups/.gitkeep
 apps/web/dist

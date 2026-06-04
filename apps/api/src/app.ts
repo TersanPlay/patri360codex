@@ -7,6 +7,7 @@ import { contactRouter } from "./routes/contact.js";
 import { auditRouter } from "./routes/audit.js";
 import { assetsRouter } from "./routes/assets.js";
 import { authRouter } from "./routes/auth.js";
+import { backupsRouter } from "./routes/backups.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { departmentsRouter } from "./routes/departments.js";
 import { inventoriesRouter } from "./routes/inventories.js";
@@ -39,6 +40,7 @@ export function createApp() {
 
   app.use("/api/contact", contactRouter);
   app.use("/api/auth", authRouter);
+  app.use("/api/backups", backupsRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/permissions", permissionsRouter);
   app.use("/api/dashboard", dashboardRouter);

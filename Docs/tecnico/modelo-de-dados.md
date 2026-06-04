@@ -20,6 +20,7 @@ O schema esta em `apps/api/prisma/schema.prisma` e usa Prisma com SQLite.
 - `InventoryItem`: conferencia de cada bem, com situacao principal, comentario e quatro grupos de condicoes em JSON string.
 - `GeneratedReport`: historico de relatorios gerados.
 - `Setting`: configuracoes por secao e chave.
+- `Backup`: historico de backups SQLite, tipo, status, tamanho, arquivo e usuario responsavel.
 - `AuditLog`: eventos administrativos e operacionais.
 - `ContactMessage`: mensagens recebidas pelo formulario publico da landing page.
 

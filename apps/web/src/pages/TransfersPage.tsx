@@ -174,12 +174,12 @@ export function TransfersPage() {
           )}
         </Panel>
         <div className="space-y-4">
-          <Panel className="p-5">
-            <div className="grid gap-3 lg:grid-cols-[1fr_180px_auto]">
-              <Field label="Busca">
+          <Panel className="relative z-20 overflow-visible p-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(160px,220px)_auto]">
+              <Field label="Busca" className="min-w-0 sm:col-span-2 lg:col-span-1">
                 <Input value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="bem, motivo, destino..." />
               </Field>
-              <Field label="Status">
+              <Field label="Status" className="min-w-0">
                 <CustomSelect
                   value={filters.status}
                   onChange={(value) => setFilters({ ...filters, status: value })}
@@ -192,7 +192,7 @@ export function TransfersPage() {
                   ]}
                 />
               </Field>
-              <div className="flex items-end">
+              <div className="flex min-w-0 items-end sm:col-span-2 lg:col-span-1">
                 <Button type="button" variant="secondary" className="w-full" onClick={() => setFilters({ status: "", search: "" })}>
                   <RotateCcw className="h-4 w-4" />
                   Limpar

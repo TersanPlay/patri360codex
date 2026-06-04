@@ -178,7 +178,7 @@ export function AuditPage() {
         </Panel>
       </div>
 
-      <Panel className="mb-4 p-4">
+      <Panel className="relative z-20 mb-4 overflow-visible p-4">
         <div className="mb-4 flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
             <Filter className="h-4 w-4" />
@@ -188,8 +188,8 @@ export function AuditPage() {
             <p className="text-sm text-muted">Pesquise por usuário, ação, entidade, registro ou metadados.</p>
           </div>
         </div>
-        <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr_1fr_.8fr_.8fr_auto]">
-          <Field label="Busca">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(150px,.8fr)_minmax(150px,.8fr)_auto]">
+          <Field label="Busca" className="min-w-0 sm:col-span-2 xl:col-span-1">
             <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-white/80 px-3">
               <Search className="h-4 w-4 text-muted" />
               <input
@@ -200,19 +200,19 @@ export function AuditPage() {
               />
             </div>
           </Field>
-          <Field label="Ação">
-            <CustomSelect value={filters.action} onChange={(value) => updateFilter("action", value)} options={actionOptions} />
+          <Field label="Ação" className="min-w-0">
+            <CustomSelect className="min-w-0" value={filters.action} onChange={(value) => updateFilter("action", value)} options={actionOptions} />
           </Field>
-          <Field label="Entidade">
-            <CustomSelect value={filters.entity} onChange={(value) => updateFilter("entity", value)} options={entityOptions} />
+          <Field label="Entidade" className="min-w-0">
+            <CustomSelect className="min-w-0" value={filters.entity} onChange={(value) => updateFilter("entity", value)} options={entityOptions} />
           </Field>
-          <Field label="De">
+          <Field label="De" className="min-w-0">
             <Input type="date" value={filters.from} onChange={(event) => updateFilter("from", event.target.value)} />
           </Field>
-          <Field label="Até">
+          <Field label="Até" className="min-w-0">
             <Input type="date" value={filters.to} onChange={(event) => updateFilter("to", event.target.value)} />
           </Field>
-          <div className="flex items-end">
+          <div className="flex min-w-0 items-end sm:col-span-2 xl:col-span-1">
             <Button className="w-full" variant="secondary" onClick={() => setFilters(emptyFilters)}>
               <X className="h-4 w-4" />
               Limpar

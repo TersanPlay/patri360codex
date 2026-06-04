@@ -19,6 +19,7 @@ model Tenant {
   settings    Setting[]
   auditLogs   AuditLog[]
   contactMessages ContactMessage[]
+  backups     Backup[]
 }
 
 model User {
@@ -41,6 +42,7 @@ model User {
   inventories    Inventory[]
   generatedReports GeneratedReport[]
   auditLogs      AuditLog[]
+  backups        Backup[]
   passwordResetTokens PasswordResetToken[]
   requestedTransfers TransferRequest[] @relation("TransferRequestedBy")
   reviewedTransfers  TransferRequest[] @relation("TransferReviewedBy")
@@ -255,6 +257,25 @@ model Setting {
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, section, key])
+}
+
+model Backup {
+  id          String    @id @default(cuid())
+  tenantId    String
+  userId      String?
+  filename    String
+  type        String
+  status      String    @default("PROCESSANDO")
+  size        Int       @default(0)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  user        User?     @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, type])
+  @@index([tenantId, status])
 }
 
 model AuditLog {

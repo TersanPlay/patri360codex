@@ -26,6 +26,7 @@ Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use est
 - [Manutencoes](modulos/manutencoes.md)
 - [Inventarios](modulos/inventarios.md)
 - [Relatorios](modulos/relatorios.md)
+- [Backup e restauracao](modulos/backups.md)
 - [Configuracoes e auditoria](modulos/configuracoes-auditoria.md)
 - [Landing page institucional](modulos/landing-page.md)
 

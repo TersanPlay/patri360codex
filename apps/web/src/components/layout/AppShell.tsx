@@ -5,6 +5,7 @@ import {
   Building2,
   ChevronDown,
   CircleHelp,
+  DatabaseBackup,
   FileBarChart,
   History,
   Home,
@@ -39,6 +40,7 @@ const navItems = [
   { to: "/app/relatorios", label: "Relatorios", icon: FileBarChart },
   { to: "/app/auditoria", label: "Auditoria", icon: History },
   { to: "/app/usuarios", label: "Usuarios", icon: Shield },
+  { to: "/app/backups", label: "Backups", icon: DatabaseBackup, adminOnly: true },
   { to: "/app/configuracoes", label: "Configuracoes", icon: Settings }
 ];
 
@@ -152,7 +154,7 @@ export function AppShell() {
       </div>
 
       <nav className="space-y-1">
-        {navItems.map((item) => {
+        {navItems.filter((item) => !item.adminOnly || user?.role === "ADMIN").map((item) => {
           const Icon = item.icon;
           return (
             <NavLink

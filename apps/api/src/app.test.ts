@@ -1,4 +1,7 @@
 import bcrypt from "bcryptjs";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { provisionRealUser, readProvisionConfig } from "../prisma/provision-real-user.js";
@@ -6,6 +9,7 @@ import { bootstrapSeed, readSeedConfig } from "../prisma/seed.js";
 import { purgeMockData } from "../prisma/purge-mock-data.js";
 import { createApp } from "./app.js";
 import { prisma } from "./db.js";
+import { backupFilePath, runAutomaticBackupIfDue } from "./services/backups.js";
 
 const app = createApp();
 const ADMIN_EMAIL = "admin.qa@orgao.gov.br";
@@ -15,6 +19,7 @@ async function resetTestData() {
   await prisma.auditLog.deleteMany();
   await prisma.generatedReport.deleteMany();
   await prisma.setting.deleteMany();
+  await prisma.backup.deleteMany();
   await prisma.passwordResetToken.deleteMany();
   await prisma.inventoryItem.deleteMany();
   await prisma.inventory.deleteMany();
@@ -562,6 +567,81 @@ describe("Patrimonio360 API", () => {
     });
     expect(closed.status).toBe(200);
     expect(closed.body.data.status).toBe("CONCLUIDA");
+  });
+
+  it("manages admin-only SQLite backups, download and retention", async () => {
+    const adminAgent = request.agent(app);
+    const adminLogin = await adminAgent.post("/api/auth/login").send({
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD
+    });
+    expect(adminLogin.status).toBe(200);
+
+    const gestorAgent = request.agent(app);
+    const gestorLogin = await gestorAgent.post("/api/auth/login").send({
+      email: "gestor.qa@orgao.gov.br",
+      password: "GestorSeguro!2026"
+    });
+    expect(gestorLogin.status).toBe(200);
+    const forbidden = await gestorAgent.get("/api/backups");
+    expect(forbidden.status).toBe(403);
+
+    const manual = await adminAgent.post("/api/backups").send({ notes: "Backup manual de teste" });
+    expect(manual.status).toBe(201);
+    expect(manual.body.data.type).toBe("MANUAL");
+    expect(manual.body.data.status).toBe("SUCESSO");
+    expect(manual.body.data.size).toBeGreaterThan(0);
+    expect(existsSync(backupFilePath(manual.body.data.filename))).toBe(true);
+
+    const list = await adminAgent.get("/api/backups");
+    expect(list.status).toBe(200);
+    expect(list.body.summary.totalBackups).toBeGreaterThanOrEqual(1);
+    expect(list.body.summary.totalSize).toBeGreaterThan(0);
+
+    const download = await adminAgent.get(`/api/backups/${manual.body.data.id}/download`);
+    expect(download.status).toBe(200);
+    expect(download.headers["content-disposition"]).toContain(manual.body.data.filename);
+
+    const restoreWithoutConfirmation = await adminAgent
+      .post(`/api/backups/${manual.body.data.id}/restore`)
+      .send({ confirm: "NAO" });
+    expect(restoreWithoutConfirmation.status).toBe(400);
+
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } });
+    await adminAgent.put("/api/backups/settings").send({
+      backupAutomatico: "ativo",
+      backupHorario: "02:00",
+      backupRetencao: "2"
+    });
+
+    await mkdir(path.dirname(backupFilePath("retention-seed-0.sqlite")), { recursive: true });
+    for (let index = 0; index < 3; index += 1) {
+      const filename = `retention-seed-${index}.sqlite`;
+      await writeFile(backupFilePath(filename), `backup ${index}`);
+      await prisma.backup.create({
+        data: {
+          tenantId: admin.tenantId,
+          filename,
+          type: "AUTOMATICO",
+          status: "SUCESSO",
+          size: 8,
+          createdAt: new Date(`2026-01-0${index + 1}T02:00:00.000Z`),
+          completedAt: new Date(`2026-01-0${index + 1}T02:00:00.000Z`)
+        }
+      });
+    }
+
+    const executionTime = new Date(2026, 0, 10, 2, 0, 0);
+    const firstRun = await runAutomaticBackupIfDue(executionTime);
+    expect(firstRun).toContain(admin.tenantId);
+    const secondRun = await runAutomaticBackupIfDue(executionTime);
+    expect(secondRun).toEqual([]);
+    expect(await prisma.backup.count({ where: { tenantId: admin.tenantId, type: "AUTOMATICO", status: "SUCESSO" } })).toBe(2);
+
+    const deleted = await adminAgent.delete(`/api/backups/${manual.body.data.id}`);
+    expect(deleted.status).toBe(200);
+    expect(await prisma.backup.findUnique({ where: { id: manual.body.data.id } })).toBeNull();
+    expect(existsSync(backupFilePath(manual.body.data.filename))).toBe(false);
   });
 
   it("checks inventory items with expanded physical conditions", async () => {

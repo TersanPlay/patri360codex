@@ -30,6 +30,11 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `GET /reports/options`
 - `GET|PUT /settings`
 - `GET /audit`
+- `GET|POST /backups`
+- `GET /backups/:id/download`
+- `POST /backups/:id/restore`
+- `DELETE /backups/:id`
+- `PUT /backups/settings`
 - `GET|POST|PUT|PATCH /users`
 - `GET /permissions`
 
@@ -50,6 +55,7 @@ O middleware `requireRole` controla acoes restritas. Exemplos:
 - Excluir logicamente departamento: Admin.
 - Aprovar/rejeitar transferencias: Admin e Gestor.
 - Salvar configuracoes: Admin.
+- Backup e restauracao: Admin.
 - Auditoria: Admin e Gestor.
 
 ## Inventarios
@@ -61,3 +67,5 @@ Cada departamento pode ter apenas um inventario ativo (`EM_ANDAMENTO` ou legado 
 ## Auditoria
 
 Acoes importantes chamam `auditLog`, incluindo login/logout, contato publico, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.
+
+Backups registram eventos `BACKUP_CREATE`, `BACKUP_AUTOMATIC_CREATE`, `BACKUP_RESTORE`, `BACKUP_DELETE` e `BACKUP_RETENTION_PURGE`.
