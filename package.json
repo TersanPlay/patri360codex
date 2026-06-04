@@ -21,6 +21,7 @@
     "setup": "npm install && npm run db:push && npm run db:seed",
     "agent:user": "node scripts/patri360-user-agent.mjs",
     "agent:admin": "node scripts/patri360-user-agent.mjs",
+    "agent:users": "node scripts/patri360-users-agent.mjs",
     "agent:restart": "node scripts/patri360-agent.mjs --restart --kill-ports",
     "agent:start": "node scripts/patri360-agent.mjs",
     "agent:once": "node scripts/patri360-agent.mjs --once",

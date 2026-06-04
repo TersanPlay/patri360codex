@@ -54,6 +54,7 @@ npm run build
 npm run test
 npm run agent:user
 npm run agent:admin
+npm run agent:users
 npm run agent:restart
 npm run agent:status
 ```
@@ -81,3 +82,15 @@ npm run agent:restart
 ```
 
 O agente Node finaliza servicos antigos do Patrimonio360, limpa o frontend legado em `5173`, sobe a API em `4000`, o frontend em `5174` e grava logs em `runtime/agent/logs`. Em VPS Linux, prefira acessar por tunel SSH em vez de expor o Vite diretamente.
+
+Para listar usuarios locais sem expor senhas ou hashes:
+
+```bash
+npm run agent:users
+```
+
+Para redefinir uma senha com campos seguros `Nova senha` e `Confirmar nova senha`:
+
+```bash
+npm run agent:users -- --reset-password
+```

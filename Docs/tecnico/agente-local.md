@@ -16,6 +16,7 @@ O agente local do Patrimonio360 e um fluxo sob demanda para o chat/desenvolvimen
 ```bash
 npm run agent:user
 npm run agent:admin
+npm run agent:users
 npm run agent:restart
 npm run agent:status
 npm run agent:once
@@ -33,6 +34,18 @@ npm run agent:user
 Executa o agente interativo de provisionamento. Ele pede os dados reais do orgao e usuario, pergunta o tipo `ADMIN`, `GESTOR` ou `USUARIO`, solicita senha forte sem eco no terminal, atualiza `apps/api/.env`, cria o usuario em modo create-only, limpa fingerprints mockados antigos, reinicia API/frontend e valida login com o perfil escolhido.
 
 Se o email informado ja existir, o agente recusa a operacao e nao altera senha, role, nome, cargo ou status da conta existente. `npm run agent:admin` continua disponivel por compatibilidade e aponta para o mesmo fluxo com pergunta de tipo.
+
+## Listar usuarios e redefinir senha
+
+```bash
+npm run agent:users
+npm run agent:users -- --json
+npm run agent:users -- --reset-password
+```
+
+Lista usuarios com campos seguros: nome, email, perfil, cargo, telefone, ativo/inativo, MFA, orgao, criacao e atualizacao. O agente nunca imprime `passwordHash`, `mfaSecret`, tokens, `JWT_SECRET`, senhas do `.env` ou senha antiga.
+
+O reset de senha e interativo. O operador escolhe o usuario por email ou ID, confirma a operacao e preenche os campos ocultos `Nova senha` e `Confirmar nova senha`. A senha e validada pela politica do tenant, gravada apenas como hash e auditada como `PASSWORD_AGENT_RESET`.
 
 ## Reinicio padrao pelo chat
 
@@ -81,6 +94,7 @@ Para os processos gerenciados e libera as portas locais usadas pelo Patrimonio36
 npm run agent:restart -- --web-host 0.0.0.0
 npm run agent:restart -- --api-port 4000 --web-port 5174
 npm run agent:user -- --self-test
+npm run agent:users -- --self-test
 ```
 
 Use `--web-host 0.0.0.0` apenas quando firewall, dominio e acesso externo estiverem controlados.

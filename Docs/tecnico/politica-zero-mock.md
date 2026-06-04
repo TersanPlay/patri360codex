@@ -39,6 +39,8 @@ O provisionamento e create-only: se `PROVISION_USER_EMAIL` ja existir, a execuca
 
 `npm run agent:admin` permanece como alias compativel do mesmo fluxo, mas ele tambem pergunta o tipo de usuario.
 
+Para listar usuarios ou redefinir uma senha localmente, use `npm run agent:users`. Esse agente nao recupera senhas antigas, nao imprime hashes e so permite criar uma nova senha por campos ocultos no terminal.
+
 ## Dados de Teste
 
 Dados artificiais sao permitidos somente dentro dos testes automatizados, em banco isolado de `NODE_ENV=test`. Eles nao devem aparecer em `seed.ts`, telas de login, documentacao operacional ou banco de desenvolvimento real.
