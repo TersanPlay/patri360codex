@@ -37,14 +37,15 @@ import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
 import { api, currency, dateLabel, downloadApiFile, uploadAssetFiles } from "../lib/api";
-import type { Asset, AssetFile, Department, Movement } from "../types";
+import type { Asset, AssetCategory, AssetFile, Department, Movement } from "../types";
 
 type AssetTab = "detalhes" | "historico" | "arquivos";
 
 const emptyEdit = {
   code: "",
   name: "",
-  category: "Informatica",
+  categoryId: "",
+  category: "",
   departmentId: "",
   description: "",
   conservation: "BOM",
@@ -60,7 +61,6 @@ const emptyEdit = {
   notes: ""
 };
 
-const assetCategoryOptions = ["Informatica", "Mobiliario", "Audio e Video", "Arquivo", "Veiculos", "Outros"];
 const assetStatusOptions = ["ATIVO", "MANUTENCAO", "TRANSFERIDO", "BAIXADO"];
 
 const conservationOptions = [
@@ -237,6 +237,7 @@ export function AssetDetailPage() {
   const { id } = useParams();
   const [asset, setAsset] = useState<Asset | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [tab, setTab] = useState<AssetTab>("detalhes");
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState(emptyEdit);
@@ -254,7 +255,13 @@ export function AssetDetailPage() {
 
   useEffect(() => {
     void load();
-    void api<{ data: Department[] }>("/api/departments").then((response) => setDepartments(response.data));
+    void Promise.all([
+      api<{ data: Department[] }>("/api/departments"),
+      api<{ data: AssetCategory[] }>("/api/categories?active=true")
+    ]).then(([departmentResponse, categoryResponse]) => {
+      setDepartments(departmentResponse.data);
+      setCategories(categoryResponse.data);
+    });
   }, [id]);
 
   const imageFiles = useMemo(() => (asset?.files ?? []).filter((file) => file.mimeType.startsWith("image/")), [asset]);
@@ -274,11 +281,16 @@ export function AssetDetailPage() {
   }, [asset?.files]);
 
   const categoryOptions = useMemo(() => {
-    const values = editForm.category && !assetCategoryOptions.includes(editForm.category)
-      ? [editForm.category, ...assetCategoryOptions]
-      : assetCategoryOptions;
-    return values.map((value) => ({ label: value, value }));
-  }, [editForm.category]);
+    const options = categories.map((category) => ({ label: `${category.code} - ${category.name}`, value: category.id }));
+    if (asset?.categoryRef && !categories.some((category) => category.id === asset.categoryRef?.id)) {
+      options.unshift({ label: `Inativa - ${asset.categoryRef.code} - ${asset.categoryRef.name}`, value: asset.categoryRef.id });
+    }
+    if (editForm.category && !editForm.categoryId) {
+      return [{ label: `Legado - ${editForm.category}`, value: `legacy:${editForm.category}` }, ...options];
+    }
+    return options;
+  }, [asset?.categoryRef, categories, editForm.category, editForm.categoryId]);
+  const categorySelectValue = editForm.categoryId || (editForm.category ? `legacy:${editForm.category}` : "");
 
   const selectedConservation = conservationOptions.find((option) => option.value === editForm.conservation);
 
@@ -289,6 +301,7 @@ export function AssetDetailPage() {
     setEditForm({
       code: asset.code,
       name: asset.name,
+      categoryId: asset.categoryId ?? asset.categoryRef?.id ?? "",
       category: asset.category,
       departmentId: asset.departmentId,
       description: asset.description ?? "",
@@ -319,7 +332,9 @@ export function AssetDetailPage() {
     return {
       code: requiredField(editForm.code, "Codigo patrimonial"),
       name: requiredField(editForm.name, "Nome do bem"),
-      category: requiredField(editForm.category, "Categoria"),
+      ...(editForm.categoryId
+        ? { categoryId: requiredField(editForm.categoryId, "Categoria") }
+        : { categoryId: null, category: requiredField(editForm.category, "Categoria") }),
       departmentId: requiredField(editForm.departmentId, "Departamento"),
       description: textOrNull(editForm.description),
       conservation: requiredField(editForm.conservation, "Conservacao"),
@@ -601,7 +616,20 @@ export function AssetDetailPage() {
             <Input required value={editForm.name} onChange={(event) => update("name", event.target.value)} />
           </Field>
           <Field label="Categoria">
-            <CustomSelect value={editForm.category} onChange={(value) => update("category", value)} options={categoryOptions} />
+            <CustomSelect
+              value={categorySelectValue}
+              onChange={(value) => {
+                if (value.startsWith("legacy:")) {
+                  setEditForm((current) => ({ ...current, categoryId: "", category: value.replace(/^legacy:/, "") }));
+                  return;
+                }
+                const selected = categories.find((category) => category.id === value);
+                setEditForm((current) => ({ ...current, categoryId: value, category: selected?.name ?? current.category }));
+              }}
+              options={categoryOptions}
+              placeholder={categories.length ? "Selecionar categoria" : "Sem categorias ativas"}
+              disabled={categories.length === 0 && !editForm.category}
+            />
           </Field>
           <Field label="Departamento">
             <CustomSelect value={editForm.departmentId} onChange={(value) => update("departmentId", value)} options={departments.map((department) => ({ label: department.name, value: department.id }))} />

@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import type { Prisma } from "@prisma/client";
 import { Router } from "express";
 import multer from "multer";
 import { roles } from "../config.js";
@@ -7,8 +8,8 @@ import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
+import { generateAssetCodeForCategory } from "../services/asset-codes.js";
 import { assetInclude } from "../services/serializers.js";
-import { getSettingValue } from "../services/settings.js";
 
 export const assetsRouter = Router();
 
@@ -86,22 +87,6 @@ function normalizeFileCategory(value: unknown, fallback: string) {
   return assetFileCategories.has(category) ? category : fallback;
 }
 
-async function generateAssetCode(tenantId: string) {
-  const configuredPrefix = (await getSettingValue(tenantId, "sistema", "codigoPrefixo")) ?? "PAT";
-  const prefix = configuredPrefix
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 8) || "PAT";
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
-    const code = `${prefix}-${new Date().getFullYear()}-${suffix}`;
-    const existing = await prisma.asset.findUnique({ where: { code }, select: { id: true } });
-    if (!existing) return code;
-  }
-
-  throw Object.assign(new Error("Nao foi possivel gerar um codigo patrimonial unico."), { status: 409 });
-}
-
 assetsRouter.get(
   "/",
   asyncHandler(async (req, res) => {
@@ -118,48 +103,60 @@ assetsRouter.get(
       acquiredTo,
       hasFiles
     } = req.query as Record<string, string | undefined>;
+    const filters: Prisma.AssetWhereInput[] = [{ tenantId: req.user!.tenantId }];
+    if (departmentId) filters.push({ departmentId });
+    if (status) filters.push({ status });
+    if (category) {
+      filters.push({
+        OR: [
+          { category },
+          { categoryRef: { is: { id: category } } },
+          { categoryRef: { is: { code: category } } },
+          { categoryRef: { is: { name: category } } }
+        ]
+      });
+    }
+    if (conservation) filters.push({ conservation });
+    if (supplier) filters.push({ supplier: { contains: supplier } });
+    if (valueMin || valueMax) {
+      filters.push({
+        value: {
+          ...(valueMin ? { gte: Number(valueMin) } : {}),
+          ...(valueMax ? { lte: Number(valueMax) } : {})
+        }
+      });
+    }
+    if (acquiredFrom || acquiredTo) {
+      filters.push({
+        acquisitionDate: {
+          ...(acquiredFrom ? { gte: new Date(acquiredFrom) } : {}),
+          ...(acquiredTo ? { lte: new Date(acquiredTo) } : {})
+        }
+      });
+    }
+    if (hasFiles === "true") filters.push({ files: { some: {} } });
+    if (hasFiles === "false") filters.push({ files: { none: {} } });
+    if (search) {
+      filters.push({
+        OR: [
+          { name: { contains: search } },
+          { code: { contains: search } },
+          { category: { contains: search } },
+          { categoryRef: { is: { name: { contains: search } } } },
+          { categoryRef: { is: { code: { contains: search.toUpperCase() } } } },
+          { serialNumber: { contains: search } },
+          { brand: { contains: search } },
+          { model: { contains: search } },
+          { responsible: { contains: search } }
+        ]
+      });
+    }
+
     const assets = await prisma.asset.findMany({
-      where: {
-        tenantId: req.user!.tenantId,
-        ...(departmentId ? { departmentId } : {}),
-        ...(status ? { status } : {}),
-        ...(category ? { category } : {}),
-        ...(conservation ? { conservation } : {}),
-        ...(supplier ? { supplier: { contains: supplier } } : {}),
-        ...(valueMin || valueMax
-          ? {
-              value: {
-                ...(valueMin ? { gte: Number(valueMin) } : {}),
-                ...(valueMax ? { lte: Number(valueMax) } : {})
-              }
-            }
-          : {}),
-        ...(acquiredFrom || acquiredTo
-          ? {
-              acquisitionDate: {
-                ...(acquiredFrom ? { gte: new Date(acquiredFrom) } : {}),
-                ...(acquiredTo ? { lte: new Date(acquiredTo) } : {})
-              }
-            }
-          : {}),
-        ...(hasFiles === "true" ? { files: { some: {} } } : {}),
-        ...(hasFiles === "false" ? { files: { none: {} } } : {}),
-        ...(search
-          ? {
-              OR: [
-                { name: { contains: search } },
-                { code: { contains: search } },
-                { category: { contains: search } },
-                { serialNumber: { contains: search } },
-                { brand: { contains: search } },
-                { model: { contains: search } },
-                { responsible: { contains: search } }
-              ]
-            }
-          : {})
-      },
+      where: { AND: filters },
       include: {
         department: true,
+        categoryRef: true,
         files: { orderBy: { createdAt: "desc" } },
         maintenances: { orderBy: { createdAt: "desc" }, take: 2 }
       },
@@ -174,43 +171,68 @@ assetsRouter.post(
   "/",
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
-    const code = req.body.code?.trim() || (await generateAssetCode(req.user!.tenantId));
-    const existingCode = await prisma.asset.findUnique({ where: { code }, select: { id: true } });
-    if (existingCode) {
-      res.status(409).json({ error: "Codigo patrimonial ja cadastrado." });
-      return;
-    }
-    const asset = await prisma.asset.create({
-      data: {
-        tenantId: req.user!.tenantId,
-        departmentId: req.body.departmentId,
-        code,
-        name: req.body.name,
-        category: req.body.category,
-        description: req.body.description,
-        status: req.body.status ?? "ATIVO",
-        conservation: req.body.conservation ?? "BOM",
-        value: Number(req.body.value ?? 0),
-        acquisitionDate: parseDate(req.body.acquisitionDate),
-        serialNumber: req.body.serialNumber,
-        supplier: req.body.supplier,
-        brand: req.body.brand,
-        model: req.body.model,
-        responsible: req.body.responsible,
-        location: req.body.location,
-        notes: req.body.notes
-      },
-      include: assetInclude()
+    const departmentId = requiredText(req.body.departmentId, "Departamento");
+    const categoryId = requiredText(req.body.categoryId, "Categoria");
+    const result = await prisma.$transaction(async (tx) => {
+      const [department, category] = await Promise.all([
+        tx.department.findFirst({ where: { id: departmentId, tenantId: req.user!.tenantId }, select: { id: true } }),
+        tx.assetCategory.findFirst({ where: { id: categoryId, tenantId: req.user!.tenantId } })
+      ]);
+      if (!department) {
+        throw Object.assign(new Error("Departamento nao encontrado para este orgao."), { status: 404 });
+      }
+      if (!category) {
+        throw Object.assign(new Error("Categoria nao encontrada."), { status: 404 });
+      }
+      if (!category.active) {
+        throw Object.assign(new Error("Categoria inativa nao pode ser usada em novo bem."), { status: 400 });
+      }
+
+      const generated = await generateAssetCodeForCategory(tx, req.user!.tenantId, category);
+      const asset = await tx.asset.create({
+        data: {
+          tenantId: req.user!.tenantId,
+          departmentId,
+          categoryId: category.id,
+          code: generated.code,
+          name: requiredText(req.body.name, "Nome do bem"),
+          category: category.name,
+          description: optionalText(req.body.description),
+          status: req.body.status ?? "ATIVO",
+          conservation: req.body.conservation ?? "BOM",
+          value: parseAssetValue(req.body.value ?? 0),
+          acquisitionDate: parseDate(req.body.acquisitionDate),
+          serialNumber: optionalText(req.body.serialNumber),
+          supplier: optionalText(req.body.supplier),
+          brand: optionalText(req.body.brand),
+          model: optionalText(req.body.model),
+          responsible: optionalText(req.body.responsible),
+          location: optionalText(req.body.location),
+          notes: optionalText(req.body.notes)
+        },
+        include: assetInclude()
+      });
+
+      await tx.movement.create({
+        data: {
+          assetId: asset.id,
+          userId: req.user!.id,
+          toDepartmentId: asset.departmentId,
+          type: "CADASTRO",
+          reason: "Cadastro inicial do bem"
+        }
+      });
+
+      return { asset, generated };
     });
 
-    await prisma.movement.create({
-      data: {
-        assetId: asset.id,
-        userId: req.user!.id,
-        toDepartmentId: asset.departmentId,
-        type: "CADASTRO",
-        reason: "Cadastro inicial do bem"
-      }
+    await auditLog({
+      tenantId: req.user!.tenantId,
+      userId: req.user!.id,
+      action: "ASSET_CODE_GENERATE",
+      entity: "Asset",
+      entityId: result.asset.id,
+      metadata: { code: result.asset.code, sequence: result.generated.sequence, year: result.generated.year }
     });
 
     await auditLog({
@@ -218,11 +240,11 @@ assetsRouter.post(
       userId: req.user!.id,
       action: "CREATE",
       entity: "Asset",
-      entityId: asset.id,
-      metadata: { code: asset.code, name: asset.name }
+      entityId: result.asset.id,
+      metadata: { code: result.asset.code, name: result.asset.name }
     });
 
-    res.status(201).json({ data: asset });
+    res.status(201).json({ data: result.asset });
   })
 );
 
@@ -251,7 +273,7 @@ assetsRouter.put(
     const id = String(req.params.id);
     const currentAsset = await prisma.asset.findFirst({
       where: { id, tenantId: req.user!.tenantId },
-      select: { id: true, code: true }
+      select: { id: true, code: true, categoryId: true }
     });
     if (!currentAsset) {
       res.status(404).json({ error: "Bem nao encontrado." });
@@ -278,13 +300,32 @@ assetsRouter.put(
     }
 
     const acquisitionDate = parseEditableDate(req.body.acquisitionDate);
+    let categoryData: { category: string; categoryId?: string | null };
+    if (req.body.categoryId !== undefined && req.body.categoryId !== null && String(req.body.categoryId).trim()) {
+      const category = await prisma.assetCategory.findFirst({
+        where: { id: String(req.body.categoryId), tenantId: req.user!.tenantId },
+        select: { id: true, name: true, active: true }
+      });
+      if (!category) {
+        res.status(404).json({ error: "Categoria nao encontrada." });
+        return;
+      }
+      if (!category.active && category.id !== currentAsset.categoryId) {
+        res.status(400).json({ error: "Categoria inativa nao pode ser usada no bem." });
+        return;
+      }
+      categoryData = { categoryId: category.id, category: category.name };
+    } else {
+      categoryData = { categoryId: null, category: requiredText(req.body.category, "Categoria") };
+    }
+
     const asset = await prisma.asset.update({
       where: { id },
       data: {
         departmentId,
         code,
         name: requiredText(req.body.name, "Nome do bem"),
-        category: requiredText(req.body.category, "Categoria"),
+        ...categoryData,
         description: optionalText(req.body.description),
         status: requiredText(req.body.status, "Status"),
         conservation: requiredText(req.body.conservation, "Conservacao"),

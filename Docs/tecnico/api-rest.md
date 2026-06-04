@@ -21,6 +21,8 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `GET /dashboard`
 - `GET /search?q=...`
 - `GET|POST|PUT|DELETE /departments`
+- `GET|POST|PUT|DELETE /categories`
+- `GET /categories/:id/next-code`
 - `GET|POST|PUT|DELETE /assets`
 - `GET|POST|PUT /maintenance`
 - `GET|POST /transfers`
@@ -64,8 +66,16 @@ O middleware `requireRole` controla acoes restritas. Exemplos:
 
 Cada departamento pode ter apenas um inventario ativo (`EM_ANDAMENTO` ou legado `ATIVO`). Quando ja houver inventario ativo para o departamento, a API retorna `409`. `POST /api/inventories/:id/finish` conclui o ciclo e `POST /api/inventories/:id/cancel` cancela o ciclo; ambos liberam o departamento para nova criacao.
 
+## Categorias e codigo patrimonial
+
+`POST /api/assets` exige `categoryId` para novos bens e ignora codigo manual enviado pelo cliente. A API gera o codigo no formato `PAT-CM-ANO-CODIGO-SEQUENCIAL`, usando `sistema.codigoPrefixo`, a sigla do orgao e uma sequencia numerica global permanente por orgao.
+
+`GET /api/categories/:id/next-code` retorna o proximo codigo previsto sem reservar a sequencia. A reserva definitiva acontece somente no cadastro do bem. O numero final nao reinicia por categoria nem por ano. Categorias inativas nao podem ser usadas em novos bens, e o codigo de uma categoria com bens vinculados nao pode ser alterado.
+
 ## Auditoria
 
 Acoes importantes chamam `auditLog`, incluindo login/logout, contato publico, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.
 
 Backups registram eventos `BACKUP_CREATE`, `BACKUP_AUTOMATIC_CREATE`, `BACKUP_RESTORE`, `BACKUP_DELETE` e `BACKUP_RETENTION_PURGE`.
+
+Categorias e codigos patrimoniais registram `CATEGORY_CREATE`, `CATEGORY_UPDATE`, `CATEGORY_DISABLE` e `ASSET_CODE_GENERATE`.

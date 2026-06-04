@@ -12,8 +12,9 @@ Controlar o ciclo de vida dos bens, desde cadastro ate baixa, anexos, movimentac
 
 ## Recursos Implementados
 
-- Listagem com filtros por busca, status, departamento, categoria, conservacao, fornecedor, valor, aquisicao e anexos.
+- Listagem com filtros por busca, status, departamento, categoria cadastrada, conservacao, valor, aquisicao e anexos.
 - Cadastro por wizard.
+- Codigo patrimonial automatico no cadastro, baseado na categoria oficial.
 - Edicao completa.
 - Baixa patrimonial.
 - Upload de fotos e documentos.
@@ -36,10 +37,12 @@ Controlar o ciclo de vida dos bens, desde cadastro ate baixa, anexos, movimentac
 - `Asset`
 - `AssetFile`
 - `Movement`
+- `AssetCategory`
+- `AssetCodeSequence`
 - `Department`
 - `Maintenance`
 - `InventoryItem`
 
 ## Auditoria
 
-Criacao, edicao, upload, transferencia e baixa geram eventos.
+Criacao, geracao de codigo, edicao, upload, transferencia e baixa geram eventos.

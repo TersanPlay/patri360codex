@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Boxes, Plus, RotateCcw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { AssetTable } from "../components/app/AssetTable";
@@ -9,7 +9,7 @@ import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
 import { api, currency } from "../lib/api";
-import type { Asset, Department } from "../types";
+import type { Asset, AssetCategory, Department } from "../types";
 
 const emptyFilters = {
   search: "",
@@ -22,6 +22,7 @@ export function DepartmentAssetsPage() {
   const { id } = useParams();
   const [department, setDepartment] = useState<Department | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [filters, setFilters] = useState(emptyFilters);
   const [loading, setLoading] = useState(true);
 
@@ -42,11 +43,23 @@ export function DepartmentAssetsPage() {
   };
 
   useEffect(() => {
+    void api<{ data: AssetCategory[] }>("/api/categories?active=true").then((response) => setCategories(response.data));
+  }, []);
+
+  useEffect(() => {
     const timeout = window.setTimeout(() => void load(), 200);
     return () => window.clearTimeout(timeout);
   }, [id, filters]);
 
   const update = (key: keyof typeof emptyFilters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  const categoryOptions = useMemo(() => {
+    const options = new Map<string, { label: string; value: string }>();
+    categories.forEach((category) => options.set(category.name, { label: `${category.code} - ${category.name}`, value: category.name }));
+    assets.forEach((asset) => {
+      if (asset.category && !options.has(asset.category)) options.set(asset.category, { label: asset.category, value: asset.category });
+    });
+    return Array.from(options.values()).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [assets, categories]);
 
   if (loading || !department) {
     return (
@@ -78,7 +91,7 @@ export function DepartmentAssetsPage() {
           </div>
         }
       />
-      <Panel className="mb-4 p-5">
+      <Panel className="relative z-20 mb-4 overflow-visible p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -123,7 +136,7 @@ export function DepartmentAssetsPage() {
             <CustomSelect
               value={filters.category}
               onChange={(value) => update("category", value)}
-              options={[{ label: "Todas", value: "" }, ...["Informatica", "Mobiliario", "Audio e Video", "Arquivo", "Veiculos", "Outros"].map((value) => ({ label: value, value }))]}
+              options={[{ label: "Todas", value: "" }, ...categoryOptions]}
             />
           </Field>
           <Field label="Anexos">

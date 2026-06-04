@@ -8,6 +8,7 @@ import { auditRouter } from "./routes/audit.js";
 import { assetsRouter } from "./routes/assets.js";
 import { authRouter } from "./routes/auth.js";
 import { backupsRouter } from "./routes/backups.js";
+import { categoriesRouter } from "./routes/categories.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { departmentsRouter } from "./routes/departments.js";
 import { inventoriesRouter } from "./routes/inventories.js";
@@ -46,6 +47,7 @@ export function createApp() {
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/search", searchRouter);
   app.use("/api/departments", departmentsRouter);
+  app.use("/api/categories", categoriesRouter);
   app.use("/api/assets", assetsRouter);
   app.use("/api/maintenance", maintenanceRouter);
   app.use("/api/transfers", transfersRouter);

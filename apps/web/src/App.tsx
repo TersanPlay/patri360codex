@@ -6,6 +6,7 @@ import { BackupsPage } from "./pages/BackupsPage";
 import { AssetDetailPage } from "./pages/AssetDetailPage";
 import { AssetWizardPage } from "./pages/AssetWizardPage";
 import { AssetsPage } from "./pages/AssetsPage";
+import { CategoriesPage } from "./pages/CategoriesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DepartmentAssetsPage } from "./pages/DepartmentAssetsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
@@ -39,6 +40,7 @@ export function App() {
         <Route path="bens" element={<AssetsPage />} />
         <Route path="bens/novo" element={<AssetWizardPage />} />
         <Route path="bens/:id" element={<AssetDetailPage />} />
+        <Route path="categorias" element={<CategoriesPage />} />
         <Route path="qrcodes" element={<QRCodesPage />} />
         <Route path="transferencias" element={<TransfersPage />} />
         <Route path="manutencoes" element={<MaintenancePage />} />

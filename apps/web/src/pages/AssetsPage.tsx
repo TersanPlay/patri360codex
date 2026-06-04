@@ -9,7 +9,7 @@ import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
-import type { Asset, Department } from "../types";
+import type { Asset, AssetCategory, Department } from "../types";
 
 const emptyFilters = {
   search: "",
@@ -31,7 +31,6 @@ const statusOptions = [
   { label: "Baixado", value: "BAIXADO" }
 ];
 
-const categoryOptions = ["Informatica", "Mobiliario", "Audio e Video", "Arquivo", "Veiculos", "Outros"].map((value) => ({ label: value, value }));
 const conservationOptions = ["OTIMO", "BOM", "REGULAR", "RUIM"].map((value) => ({ label: value, value }));
 
 function parseMoneySegment(value: string) {
@@ -76,12 +75,19 @@ function parseValueRange(value: string) {
 export function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [filters, setFilters] = useState(emptyFilters);
   const [loading, setLoading] = useState(true);
   const parsedValueRange = useMemo(() => parseValueRange(filters.valueRange), [filters.valueRange]);
 
   useEffect(() => {
-    void api<{ data: Department[] }>("/api/departments").then((response) => setDepartments(response.data));
+    void Promise.all([
+      api<{ data: Department[] }>("/api/departments"),
+      api<{ data: AssetCategory[] }>("/api/categories?active=true")
+    ]).then(([departmentResponse, categoryResponse]) => {
+      setDepartments(departmentResponse.data);
+      setCategories(categoryResponse.data);
+    });
   }, []);
 
   useEffect(() => {
@@ -110,6 +116,14 @@ export function AssetsPage() {
     () => [{ label: "Todos", value: "" }, ...departments.map((department) => ({ label: department.name, value: department.id }))],
     [departments]
   );
+  const categoryOptions = useMemo(() => {
+    const options = new Map<string, { label: string; value: string }>();
+    categories.forEach((category) => options.set(category.name, { label: `${category.code} - ${category.name}`, value: category.name }));
+    assets.forEach((asset) => {
+      if (asset.category && !options.has(asset.category)) options.set(asset.category, { label: asset.category, value: asset.category });
+    });
+    return Array.from(options.values()).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [assets, categories]);
 
   const update = (key: keyof typeof emptyFilters, value: string) => {
     setFilters((current) => ({ ...current, [key]: value }));

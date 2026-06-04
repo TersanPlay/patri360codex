@@ -90,10 +90,15 @@ export async function buildReport(tenantId: string, type: ReportType, rawFilters
 }
 
 export async function reportFilterOptions(tenantId: string) {
-  const [departments, categories, auditActions, auditEntities] = await Promise.all([
+  const [departments, categories, legacyCategories, auditActions, auditEntities] = await Promise.all([
     prisma.department.findMany({
       where: { tenantId, active: true },
       select: { id: true, name: true },
+      orderBy: { name: "asc" }
+    }),
+    prisma.assetCategory.findMany({
+      where: { tenantId, active: true },
+      select: { name: true },
       orderBy: { name: "asc" }
     }),
     prisma.asset.findMany({
@@ -115,10 +120,15 @@ export async function reportFilterOptions(tenantId: string) {
       orderBy: { entity: "asc" }
     })
   ]);
+  const categoryNames = new Set<string>();
+  categories.forEach((item) => categoryNames.add(item.name));
+  legacyCategories.forEach((item) => {
+    if (item.category) categoryNames.add(item.category);
+  });
 
   return {
     departments,
-    categories: categories.map((item) => item.category).filter(Boolean),
+    categories: Array.from(categoryNames).sort((a, b) => a.localeCompare(b, "pt-BR")),
     auditActions: auditActions.map((item) => item.action).filter(Boolean),
     auditEntities: auditEntities.map((item) => item.entity).filter(Boolean)
   };

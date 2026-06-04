@@ -7,7 +7,9 @@ O schema esta em `apps/api/prisma/schema.prisma` e usa Prisma com SQLite.
 - `Tenant`: orgao/instancia. Relaciona usuarios, departamentos, bens, configuracoes e auditoria.
 - `User`: usuario com `role`, credenciais, MFA, tokens de reset, transferencias e relatorios.
 - `Department`: lotacao administrativa com codigo, tipo, responsavel, localizacao, bens e contador de sequencia de inventario.
-- `Asset`: bem patrimonial com codigo, categoria, status, conservacao, valor, departamento, arquivos, movimentacoes, manutencoes e itens de inventario.
+- `AssetCategory`: categoria patrimonial oficial com nome, codigo, descricao e status ativo/inativo.
+- `AssetCodeSequence`: controle do maior sequencial patrimonial global usado pelo orgao.
+- `Asset`: bem patrimonial com codigo, categoria textual de snapshot, categoria oficial opcional, status, conservacao, valor, departamento, arquivos, movimentacoes, manutencoes e itens de inventario.
 - `AssetFile`: fotos e documentos vinculados ao bem.
 - `Movement`: historico definitivo de cadastro, transferencia e baixa.
 
@@ -46,3 +48,17 @@ Novos registros de `Inventory` sao sempre criados para um departamento. O fronte
 A integridade e protegida por unicidade de `tenantId + name` e `tenantId + departmentId + sequence`. O campo `Department.inventorySequence` guarda o maior numero reservado para aquele departamento, evitando reutilizacao caso inventarios antigos sejam removidos. Inventarios legados podem permanecer com `departmentId` e `sequence` vazios para compatibilidade historica.
 
 Para impedir duplicidade operacional, `Inventory.activeDepartmentKey` e preenchido com uma chave unica enquanto o inventario esta `EM_ANDAMENTO` ou legado `ATIVO`. Ao concluir ou cancelar, essa chave volta para `null`, permitindo um novo inventario no mesmo departamento.
+
+## Categorias e codigo patrimonial
+
+Novos bens devem informar `categoryId`. O backend busca a `AssetCategory` ativa, grava `Asset.categoryId`, preserva `Asset.category` como snapshot textual e gera `Asset.code` no formato:
+
+```text
+PAT-CM-2026-INF-000001
+```
+
+A sigla `PAT` vem de `Setting.sistema.codigoPrefixo`. A sigla do orgao vem do nome configurado em `perfil.orgao` ou do `Tenant.name`; orgaos com "Camara Municipal" usam `CM`, e os demais usam iniciais sanitizadas.
+
+`AssetCodeSequence` usa `scope = GLOBAL` para manter uma sequencia numerica continua por `tenantId`. Ao criar um bem, o sequencial e incrementado em transacao e nao volta a ser usado, mesmo quando a categoria ou o ano mudam. Registros antigos por categoria/ano podem permanecer como legado, mas a nova geracao usa apenas o contador global.
+
+Categorias desativadas preservam bens historicos, mas nao podem gerar novos codigos patrimoniais.

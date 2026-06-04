@@ -16,6 +16,8 @@ model Tenant {
   users       User[]
   departments Department[]
   assets      Asset[]
+  assetCategories AssetCategory[]
+  assetCodeSequences AssetCodeSequence[]
   settings    Setting[]
   auditLogs   AuditLog[]
   contactMessages ContactMessage[]
@@ -87,6 +89,7 @@ model Asset {
   id              String        @id @default(cuid())
   tenantId        String
   departmentId    String
+  categoryId      String?
   code            String        @unique
   name            String
   category        String
@@ -106,11 +109,50 @@ model Asset {
   updatedAt       DateTime      @updatedAt
   tenant          Tenant        @relation(fields: [tenantId], references: [id])
   department      Department    @relation(fields: [departmentId], references: [id])
+  categoryRef     AssetCategory? @relation(fields: [categoryId], references: [id])
   files           AssetFile[]
   movements       Movement[]
   transferRequests TransferRequest[]
   maintenances    Maintenance[]
   inventoryItems  InventoryItem[]
+
+  @@index([tenantId, categoryId])
+}
+
+model AssetCategory {
+  id          String              @id @default(cuid())
+  tenantId    String
+  name        String
+  code        String
+  description String?
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  assets      Asset[]
+  sequences   AssetCodeSequence[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, code])
+  @@index([tenantId, active])
+}
+
+model AssetCodeSequence {
+  id         String        @id @default(cuid())
+  tenantId   String
+  categoryId String?
+  scope      String?
+  year       Int?
+  lastNumber Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  category   AssetCategory? @relation(fields: [categoryId], references: [id])
+
+  @@unique([tenantId, categoryId, year])
+  @@unique([tenantId, scope])
+  @@index([tenantId, year])
+  @@index([tenantId, scope])
 }
 
 model AssetFile {

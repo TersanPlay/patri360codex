@@ -46,6 +46,21 @@ export type AssetFile = {
   createdAt: string;
 };
 
+export type AssetCategory = {
+  id: string;
+  tenantId?: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  active: boolean;
+  assetsCount?: number;
+  nextCode?: string | null;
+  nextSequence?: number | null;
+  _count?: { assets: number };
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type Movement = {
   id: string;
   type: string;
@@ -111,7 +126,9 @@ export type Asset = {
   id: string;
   code: string;
   name: string;
+  categoryId?: string | null;
   category: string;
+  categoryRef?: AssetCategory | null;
   description?: string | null;
   status: string;
   conservation: string;

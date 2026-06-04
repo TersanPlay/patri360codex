@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Shuffle,
   Stethoscope,
+  Tags,
   X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +34,7 @@ const navItems = [
   { to: "/app/dashboard", label: "Dashboard", icon: Home },
   { to: "/app/departamentos", label: "Departamentos", icon: Building2 },
   { to: "/app/bens", label: "Bens", icon: Boxes },
+  { to: "/app/categorias", label: "Categorias", icon: Tags },
   { to: "/app/qrcodes", label: "QR Codes", icon: QrCode },
   { to: "/app/transferencias", label: "Transferencias", icon: Shuffle },
   { to: "/app/manutencoes", label: "Manutencoes", icon: Stethoscope },

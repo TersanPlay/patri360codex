@@ -29,6 +29,8 @@ async function resetTestData() {
   await prisma.movement.deleteMany();
   await prisma.assetFile.deleteMany();
   await prisma.asset.deleteMany();
+  await prisma.assetCodeSequence.deleteMany();
+  await prisma.assetCategory.deleteMany();
   await prisma.department.deleteMany();
   await prisma.contactMessage.deleteMany();
   await prisma.user.deleteMany();
@@ -439,18 +441,92 @@ describe("Patrimonio360 API", () => {
     const asset = assets.body.data[0];
     const destination = departments.body.data.find((department: { id: string }) => department.id !== asset.departmentId);
 
+    const category = await agent.post("/api/categories").send({
+      name: "Informatica",
+      code: "INF",
+      description: "Categoria de validacao automatizada"
+    });
+    expect(category.status).toBe(201);
+    expect(category.body.data.name).toBe("INFORMATICA");
+    expect(category.body.data.nextCode).toMatch(/^P360-CM-\d{4}-INF-000001$/);
+
+    const categoryPreview = await agent.get(`/api/categories/${category.body.data.id}/next-code`);
+    expect(categoryPreview.status).toBe(200);
+    expect(categoryPreview.body.code).toMatch(/^P360-CM-\d{4}-INF-000001$/);
+
+    const inputCategory = await agent.post("/api/categories").send({
+      name: "Informatica Perifericos",
+      code: "INP"
+    });
+    expect(inputCategory.status).toBe(201);
+    expect(inputCategory.body.data.nextCode).toMatch(/^P360-CM-\d{4}-INP-000001$/);
+
+    const toolsCategory = await agent.post("/api/categories").send({
+      name: "Ferramentas",
+      code: "FERR"
+    });
+    expect(toolsCategory.status).toBe(201);
+    expect(toolsCategory.body.data.nextCode).toMatch(/^P360-CM-\d{4}-FERR-000001$/);
+
     const prefixedAsset = await agent.post("/api/assets").send({
       departmentId: departments.body.data[0].id,
       name: "Bem automatizado com prefixo",
-      category: "Teste",
+      code: "CODIGO-MANUAL-IGNORADO",
+      categoryId: category.body.data.id,
+      category: "Categoria enviada pelo cliente deve ser ignorada",
       value: 1,
       brand: "Marca Teste",
       model: "Modelo Teste",
       responsible: "Responsavel Teste"
     });
     expect(prefixedAsset.status).toBe(201);
-    expect(prefixedAsset.body.data.code).toMatch(/^P360-\d{4}-/);
+    expect(prefixedAsset.body.data.code).toMatch(/^P360-CM-\d{4}-INF-000001$/);
+    expect(prefixedAsset.body.data.category).toBe("INFORMATICA");
+    expect(prefixedAsset.body.data.categoryId).toBe(category.body.data.id);
     expect(prefixedAsset.body.data.brand).toBe("Marca Teste");
+
+    const secondAsset = await agent.post("/api/assets").send({
+      departmentId: departments.body.data[0].id,
+      name: "Bem automatizado em outra categoria",
+      categoryId: inputCategory.body.data.id,
+      value: 2
+    });
+    expect(secondAsset.status).toBe(201);
+    expect(secondAsset.body.data.code).toMatch(/^P360-CM-\d{4}-INP-000002$/);
+
+    const thirdAsset = await agent.post("/api/assets").send({
+      departmentId: departments.body.data[0].id,
+      name: "Bem automatizado em ferramentas",
+      categoryId: toolsCategory.body.data.id,
+      value: 3
+    });
+    expect(thirdAsset.status).toBe(201);
+    expect(thirdAsset.body.data.code).toMatch(/^P360-CM-\d{4}-FERR-000003$/);
+
+    const fourthAsset = await agent.post("/api/assets").send({
+      departmentId: departments.body.data[0].id,
+      name: "Bem automatizado retornando para informatica",
+      categoryId: category.body.data.id,
+      value: 4
+    });
+    expect(fourthAsset.status).toBe(201);
+    expect(fourthAsset.body.data.code).toMatch(/^P360-CM-\d{4}-INF-000004$/);
+
+    const blockedCategoryCode = await agent.put(`/api/categories/${category.body.data.id}`).send({
+      name: "Informatica atualizada",
+      code: "NEW"
+    });
+    expect(blockedCategoryCode.status).toBe(409);
+
+    const inactiveCategory = await agent.post("/api/categories").send({ name: "Inativa", code: "INA", active: false });
+    expect(inactiveCategory.status).toBe(201);
+    const inactiveAsset = await agent.post("/api/assets").send({
+      departmentId: departments.body.data[0].id,
+      name: "Bem com categoria inativa",
+      categoryId: inactiveCategory.body.data.id,
+      value: 3
+    });
+    expect(inactiveAsset.status).toBe(400);
 
     const categorizedUpload = await agent
       .post(`/api/assets/${prefixedAsset.body.data.id}/upload`)
@@ -466,6 +542,7 @@ describe("Patrimonio360 API", () => {
       departmentId: departments.body.data[0].id,
       code: prefixedAsset.body.data.code,
       name: "Bem automatizado editado",
+      categoryId: category.body.data.id,
       category: "Categoria personalizada",
       description: "Descricao editada no teste",
       status: "ATIVO",

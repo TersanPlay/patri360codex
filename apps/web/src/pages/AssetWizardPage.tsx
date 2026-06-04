@@ -22,7 +22,7 @@ import { Field, Input, Textarea } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { api, uploadAssetFiles } from "../lib/api";
-import type { Asset, Department } from "../types";
+import type { Asset, AssetCategory, Department } from "../types";
 
 const steps = ["Identificação", "Localização", "Valores", "Fotos&Docs", "Revisão"];
 const maxFileSize = 10 * 1024 * 1024;
@@ -102,13 +102,14 @@ export function AssetWizardPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [categories, setCategories] = useState<AssetCategory[]>([]);
+  const [codePreview, setCodePreview] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [documents, setDocuments] = useState<DocumentState>(() => createEmptyDocuments());
   const [form, setForm] = useState({
-    code: "",
     name: "",
-    category: "Informatica",
+    categoryId: "",
     departmentId: "",
     description: "",
     conservation: "BOM",
@@ -127,12 +128,38 @@ export function AssetWizardPage() {
   const departmentFromUrl = searchParams.get("departmentId") ?? "";
 
   useEffect(() => {
-    void api<{ data: Department[] }>("/api/departments").then((response) => {
-      setDepartments(response.data);
-      const exists = response.data.some((department) => department.id === departmentFromUrl);
-      setForm((current) => ({ ...current, departmentId: current.departmentId || (exists ? departmentFromUrl : response.data[0]?.id || "") }));
+    void Promise.all([
+      api<{ data: Department[] }>("/api/departments"),
+      api<{ data: AssetCategory[] }>("/api/categories?active=true")
+    ]).then(([departmentResponse, categoryResponse]) => {
+      setDepartments(departmentResponse.data);
+      setCategories(categoryResponse.data);
+      const exists = departmentResponse.data.some((department) => department.id === departmentFromUrl);
+      setForm((current) => ({
+        ...current,
+        departmentId: current.departmentId || (exists ? departmentFromUrl : departmentResponse.data[0]?.id || ""),
+        categoryId: current.categoryId || categoryResponse.data[0]?.id || ""
+      }));
     });
   }, [departmentFromUrl]);
+
+  useEffect(() => {
+    if (!form.categoryId) {
+      setCodePreview("");
+      return;
+    }
+    let cancelled = false;
+    void api<{ code: string }>(`/api/categories/${form.categoryId}/next-code`)
+      .then((response) => {
+        if (!cancelled) setCodePreview(response.code);
+      })
+      .catch(() => {
+        if (!cancelled) setCodePreview("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [form.categoryId]);
 
   useEffect(() => {
     if (!photoFile) {
@@ -145,6 +172,11 @@ export function AssetWizardPage() {
   }, [photoFile]);
 
   const departmentOptions = useMemo(() => departments.map((department) => ({ label: department.name, value: department.id })), [departments]);
+  const categoryOptions = useMemo(
+    () => categories.map((category) => ({ label: `${category.code} - ${category.name}`, value: category.id })),
+    [categories]
+  );
+  const selectedCategory = categories.find((category) => category.id === form.categoryId);
   const selectedConservation = conservationOptions.find((option) => option.value === form.conservation) ?? conservationOptions[3];
   const requiredPending = documentCategories.filter((category) => category.required && !documents[category.key]);
   const requiredOk = documentCategories.filter((category) => category.required && documents[category.key]).length;
@@ -235,17 +267,33 @@ export function AssetWizardPage() {
           {step === 0 ? (
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Código patrimonial">
-                <Input placeholder="automático se vazio" value={form.code} onChange={(event) => update("code", event.target.value)} />
+                <Input
+                  readOnly
+                  value={codePreview || "Selecione uma categoria"}
+                  className="bg-[#eef7f4] text-civic"
+                  aria-label="Código patrimonial gerado automaticamente"
+                />
               </Field>
               <Field label="Nome do bem">
                 <Input required value={form.name} onChange={(event) => update("name", event.target.value)} />
               </Field>
               <Field label="Categoria">
                 <CustomSelect
-                  value={form.category}
-                  onChange={(value) => update("category", value)}
-                  options={["Informatica", "Mobiliario", "Audio e Video", "Arquivo", "Veiculos", "Outros"].map((value) => ({ label: value, value }))}
+                  value={form.categoryId}
+                  onChange={(value) => update("categoryId", value)}
+                  options={categoryOptions}
+                  placeholder={categories.length ? "Selecionar categoria" : "Cadastre uma categoria"}
+                  disabled={categories.length === 0}
                 />
+                {selectedCategory ? (
+                  <p className="mt-2 rounded-md border border-line bg-white/70 p-3 font-mono text-xs uppercase text-muted">
+                    Próximo código: <strong className="text-civic">{codePreview || selectedCategory.nextCode || "calculando..."}</strong>
+                  </p>
+                ) : (
+                  <p className="mt-2 rounded-md border border-amber/30 bg-amber/10 p-3 text-sm text-[#8a4f08]">
+                    Crie uma categoria patrimonial em /app/categorias antes de cadastrar bens novos.
+                  </p>
+                )}
               </Field>
               <Field label="Número de série">
                 <Input value={form.serialNumber} onChange={(event) => update("serialNumber", event.target.value)} />
@@ -329,7 +377,8 @@ export function AssetWizardPage() {
                 <h2 className="text-xl font-semibold">{form.name || "Bem sem nome"}</h2>
                 <p className="mt-2 text-muted">{form.description || "Sem descrição informada."}</p>
                 <dl className="mt-5 grid gap-3 font-mono text-xs uppercase text-muted md:grid-cols-3">
-                  <div>Categoria: {form.category}</div>
+                  <div>Categoria: {selectedCategory ? `${selectedCategory.code} - ${selectedCategory.name}` : "-"}</div>
+                  <div>Código previsto: {codePreview || "-"}</div>
                   <div>Conservação: {form.conservation}</div>
                   <div>Status: {form.status}</div>
                   <div>Marca: {form.brand || "-"}</div>
@@ -354,12 +403,12 @@ export function AssetWizardPage() {
               Anterior
             </Button>
             {step < steps.length - 1 ? (
-              <Button type="button" disabled={saving} onClick={() => setStep((current) => current + 1)}>
+              <Button type="button" disabled={saving || (step === 0 && !form.categoryId)} onClick={() => setStep((current) => current + 1)}>
                 Próximo
                 <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !form.categoryId}>
                 <CheckCircle2 className="h-4 w-4" />
                 {saving ? "Salvando..." : "Salvar bem"}
               </Button>

@@ -1,4 +1,4 @@
-import type { Asset, Department, Inventory, InventoryItem, Maintenance, Movement } from "@prisma/client";
+import type { Asset, AssetCategory, Department, Inventory, InventoryItem, Maintenance, Movement } from "@prisma/client";
 
 export function normalizeRole(role: string) {
   return role.toUpperCase();
@@ -7,6 +7,7 @@ export function normalizeRole(role: string) {
 export function assetInclude() {
   return {
     department: true,
+    categoryRef: true,
     files: { orderBy: { createdAt: "desc" as const } },
     movements: {
       include: { fromDepartment: true, toDepartment: true, user: { select: { name: true, email: true } } },
@@ -19,6 +20,7 @@ export function assetInclude() {
 export type AssetWithRelations = Asset & {
   department: Department;
   files: { id: string; kind: string; category: string | null; filename: string; url: string; mimeType: string; size: number; createdAt: Date }[];
+  categoryRef: AssetCategory | null;
   movements: (Movement & {
     fromDepartment: Department | null;
     toDepartment: Department | null;

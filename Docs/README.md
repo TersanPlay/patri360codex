@@ -19,6 +19,7 @@ Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use est
 - [Dashboard principal](modulos/dashboard.md)
 - [Autenticacao e usuarios](modulos/autenticacao-usuarios.md)
 - [Departamentos](modulos/departamentos.md)
+- [Categorias patrimoniais](modulos/categorias.md)
 - [Bens patrimoniais](modulos/bens-patrimoniais.md)
 - [Bens por departamento](modulos/bens-por-departamento.md)
 - [QR Codes](modulos/qr-codes.md)
