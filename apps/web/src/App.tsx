@@ -11,6 +11,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DepartmentAssetsPage } from "./pages/DepartmentAssetsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { InventoriesPage } from "./pages/InventoriesPage";
+import { InventoriesV2Page } from "./pages/InventoriesV2Page";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MaintenancePage } from "./pages/MaintenancePage";
@@ -45,6 +46,7 @@ export function App() {
         <Route path="transferencias" element={<TransfersPage />} />
         <Route path="manutencoes" element={<MaintenancePage />} />
         <Route path="inventarios" element={<InventoriesPage />} />
+        <Route path="inventarios2" element={<InventoriesV2Page />} />
         <Route path="relatorios" element={<ReportsPage />} />
         <Route path="auditoria" element={<AuditPage />} />
         <Route path="usuarios" element={<UsersPage />} />

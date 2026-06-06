@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm, stat, unlink } from "node:fs/promises";
+import { spawn } from "node:child_process";
 import path from "node:path";
 import { prisma } from "../db.js";
 import { auditLog } from "./audit.js";
@@ -66,6 +67,76 @@ async function checkpointSqlite() {
   await prisma.$executeRawUnsafe("PRAGMA wal_checkpoint(FULL)").catch(() => undefined);
 }
 
+async function backupFileStat(filename: string) {
+  const filePath = backupFilePath(filename);
+  if (!existsSync(filePath)) return null;
+  return stat(filePath);
+}
+
+async function reconcileBackupFileMetadata(tenantId: string) {
+  const backups = await prisma.backup.findMany({ where: { tenantId } });
+  const now = Date.now();
+
+  for (const backup of backups) {
+    const fileStat = await backupFileStat(backup.filename);
+    if (!fileStat) continue;
+
+    const isStaleProcessing = backup.status === "PROCESSANDO" && now - backup.createdAt.getTime() > 60_000;
+    const hasWrongSize = backup.size !== fileStat.size;
+    if (!isStaleProcessing && !hasWrongSize) continue;
+
+    await prisma.backup.update({
+      where: { id: backup.id },
+      data: {
+        status: isStaleProcessing ? "SUCESSO" : backup.status,
+        size: fileStat.size,
+        completedAt: backup.completedAt ?? (isStaleProcessing ? backup.createdAt : undefined)
+      }
+    });
+  }
+}
+
+function compactCommandOutput(value: string) {
+  return value.replace(/\s+/g, " ").trim().slice(0, 500);
+}
+
+async function syncRestoredSqliteSchema() {
+  const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+  const prismaArgs = ["prisma", "db", "push", "--skip-generate"];
+  const command = process.platform === "win32" ? "cmd.exe" : npxCommand;
+  const args =
+    process.platform === "win32"
+      ? ["/d", "/s", "/c", [npxCommand, ...prismaArgs].join(" ")]
+      : prismaArgs;
+
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PRISMA_HIDE_UPDATE_MESSAGE: "true",
+        NO_COLOR: "1"
+      },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+
+      const output = compactCommandOutput(Buffer.concat([...stderr, ...stdout]).toString("utf8"));
+      reject(backupError(`Banco restaurado, mas a sincronizacao do schema falhou. ${output}`, 500));
+    });
+  });
+}
+
 async function retentionLimit(tenantId: string) {
   const raw = await getSettingValue(tenantId, "sistema", "backupRetencao");
   const parsed = Number.parseInt(raw ?? "5", 10);
@@ -124,16 +195,26 @@ export async function createBackup(input: {
   try {
     await checkpointSqlite();
     await copyFile(dbPath, targetPath);
-    const fileStat = await stat(targetPath);
-    const data = await prisma.backup.update({
+    let fileStat = await stat(targetPath);
+    let data = await prisma.backup.update({
       where: { id: backup.id },
-      data: {
-        status: "SUCESSO",
-        size: fileStat.size,
-        completedAt: new Date()
-      },
+      data: { status: "SUCESSO", size: fileStat.size, completedAt: new Date() },
       include: { user: { select: { name: true, email: true } } }
     });
+
+    await checkpointSqlite();
+    await copyFile(dbPath, targetPath);
+    const finalStat = await stat(targetPath);
+    if (finalStat.size !== fileStat.size) {
+      fileStat = finalStat;
+      data = await prisma.backup.update({
+        where: { id: backup.id },
+        data: { size: fileStat.size },
+        include: { user: { select: { name: true, email: true } } }
+      });
+      await checkpointSqlite();
+      await copyFile(dbPath, targetPath);
+    }
 
     await auditLog({
       tenantId: input.tenantId,
@@ -165,6 +246,7 @@ export async function createBackup(input: {
 }
 
 export async function getBackupOverview(tenantId: string) {
+  await reconcileBackupFileMetadata(tenantId);
   const backups = await prisma.backup.findMany({
     where: { tenantId },
     include: { user: { select: { name: true, email: true } } },
@@ -190,6 +272,7 @@ export async function getBackupOverview(tenantId: string) {
 }
 
 export async function findBackupForDownload(tenantId: string, id: string) {
+  await reconcileBackupFileMetadata(tenantId);
   const backup = await prisma.backup.findFirst({
     where: { id, tenantId },
     include: { user: { select: { name: true, email: true } } }
@@ -256,7 +339,7 @@ export async function restoreBackup(input: {
   }
 
   const { backup, filePath } = await findBackupForDownload(input.tenantId, input.id);
-  await createBackup({
+  const safetyBackup = await createBackup({
     tenantId: input.tenantId,
     userId: input.userId,
     type: "PRE_RESTORE",
@@ -265,19 +348,30 @@ export async function restoreBackup(input: {
 
   const dbPath = resolveSqlitePath();
   await prisma.$disconnect();
-  await copyFile(filePath, dbPath);
-  await rm(`${dbPath}-wal`, { force: true }).catch(() => undefined);
-  await rm(`${dbPath}-shm`, { force: true }).catch(() => undefined);
-  await auditRestoreAfterReconnect({
-    tenantId: input.tenantId,
-    userId: input.userId,
-    backupId: backup.id,
-    filename: backup.filename
-  });
+  try {
+    await copyFile(filePath, dbPath);
+    await rm(`${dbPath}-wal`, { force: true }).catch(() => undefined);
+    await rm(`${dbPath}-shm`, { force: true }).catch(() => undefined);
+    await syncRestoredSqliteSchema();
+    await auditRestoreAfterReconnect({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      backupId: backup.id,
+      filename: backup.filename
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Falha ao restaurar backup.";
+    await prisma.$disconnect();
+    await copyFile(backupFilePath(safetyBackup.filename), dbPath).catch(() => undefined);
+    await rm(`${dbPath}-wal`, { force: true }).catch(() => undefined);
+    await rm(`${dbPath}-shm`, { force: true }).catch(() => undefined);
+    throw backupError(message, 500);
+  }
 
   return {
     ok: true,
     restoredBackupId: backup.id,
+    schemaSynced: true,
     restartRecommended: true
   };
 }

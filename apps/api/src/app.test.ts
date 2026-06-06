@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -684,7 +684,60 @@ describe("Patrimonio360 API", () => {
       .send({ confirm: "NAO" });
     expect(restoreWithoutConfirmation.status).toBe(400);
 
+    const restoreManual = await adminAgent.post(`/api/backups/${manual.body.data.id}/restore`).send({ confirm: "RESTAURAR" });
+    expect(restoreManual.status).toBe(200);
+    const restoredManualRecord = await prisma.backup.findUniqueOrThrow({ where: { id: manual.body.data.id } });
+    expect(restoredManualRecord.status).toBe("SUCESSO");
+    expect(restoredManualRecord.size).toBeGreaterThan(0);
+    expect(restoredManualRecord.completedAt).toBeTruthy();
+
     const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } });
+    const legacyFilename = "legacy-no-category-schema.sqlite";
+    const legacyPath = backupFilePath(legacyFilename);
+    await copyFile(path.resolve(process.cwd(), "prisma", "test.db"), legacyPath);
+    const legacySqlPath = legacyPath.replace(/'/g, "''");
+    await prisma.$executeRawUnsafe(`ATTACH DATABASE '${legacySqlPath}' AS legacy_schema`);
+    await prisma.$executeRawUnsafe("PRAGMA foreign_keys = OFF");
+    await prisma.$executeRawUnsafe("DROP TABLE IF EXISTS legacy_schema.AssetCodeSequence");
+    await prisma.$executeRawUnsafe("DROP TABLE IF EXISTS legacy_schema.AssetCategory");
+    await prisma.$executeRawUnsafe("DETACH DATABASE legacy_schema");
+    await prisma.$executeRawUnsafe("PRAGMA foreign_keys = ON");
+    const legacyStat = await stat(legacyPath);
+    const legacyBackup = await prisma.backup.create({
+      data: {
+        tenantId: admin.tenantId,
+        filename: legacyFilename,
+        type: "MANUAL",
+        status: "SUCESSO",
+        size: legacyStat.size,
+        completedAt: new Date(),
+        notes: "Backup legado sem tabelas de categorias"
+      }
+    });
+    const restoreLegacy = await adminAgent.post(`/api/backups/${legacyBackup.id}/restore`).send({ confirm: "RESTAURAR" });
+    expect(restoreLegacy.status).toBe(200);
+    expect(restoreLegacy.body.schemaSynced).toBe(true);
+    expect(await prisma.assetCategory.findMany()).toEqual([]);
+
+    const staleFilename = "stale-processing-backup.sqlite";
+    await writeFile(backupFilePath(staleFilename), "backup stale");
+    const staleBackup = await prisma.backup.create({
+      data: {
+        tenantId: admin.tenantId,
+        filename: staleFilename,
+        type: "AUTOMATICO",
+        status: "PROCESSANDO",
+        size: 0,
+        createdAt: new Date("2026-01-09T02:00:00.000Z"),
+        notes: "Registro antigo em processamento"
+      }
+    });
+    const reconciledList = await adminAgent.get("/api/backups");
+    expect(reconciledList.status).toBe(200);
+    const reconciledBackup = reconciledList.body.data.find((backup: { id: string }) => backup.id === staleBackup.id);
+    expect(reconciledBackup.status).toBe("SUCESSO");
+    expect(reconciledBackup.size).toBeGreaterThan(0);
+
     await adminAgent.put("/api/backups/settings").send({
       backupAutomatico: "ativo",
       backupHorario: "02:00",
@@ -719,7 +772,7 @@ describe("Patrimonio360 API", () => {
     expect(deleted.status).toBe(200);
     expect(await prisma.backup.findUnique({ where: { id: manual.body.data.id } })).toBeNull();
     expect(existsSync(backupFilePath(manual.body.data.filename))).toBe(false);
-  });
+  }, 30_000);
 
   it("checks inventory items with expanded physical conditions", async () => {
     const agent = request.agent(app);

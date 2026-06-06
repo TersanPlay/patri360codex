@@ -39,6 +39,7 @@ const navItems = [
   { to: "/app/transferencias", label: "Transferencias", icon: Shuffle },
   { to: "/app/manutencoes", label: "Manutencoes", icon: Stethoscope },
   { to: "/app/inventarios", label: "Inventarios", icon: ShieldCheck },
+  { to: "/app/inventarios2", label: "Inventarios 2", icon: ShieldCheck },
   { to: "/app/relatorios", label: "Relatorios", icon: FileBarChart },
   { to: "/app/auditoria", label: "Auditoria", icon: History },
   { to: "/app/usuarios", label: "Usuarios", icon: Shield },

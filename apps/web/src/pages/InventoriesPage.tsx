@@ -1,5 +1,33 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Ban, Camera, CheckCircle2, ChevronDown, ClipboardCheck, Flag, QrCode, RotateCcw, Save, ScanLine, ShieldCheck, ThumbsUp, VideoOff, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Ban,
+  Building2,
+  Camera,
+  CircleCheck,
+  CircleHelp,
+  CircleMinus,
+  CircleX,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  Flag,
+  ListChecks,
+  Monitor,
+  QrCode,
+  RotateCcw,
+  Save,
+  ScanLine,
+  ShieldCheck,
+  SkipForward,
+  Tag,
+  ThumbsUp,
+  TriangleAlert,
+  VideoOff,
+  X
+} from "lucide-react";
 import { clsx } from "clsx";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -57,6 +85,17 @@ const mainSituations: Option[] = [
   { label: "Baixado", value: "BAIXADO" },
   { label: "Sem etiqueta", value: "SEM_ETIQUETA" },
   { label: "Em análise", value: "EM_ANALISE" }
+];
+
+const operatorStatusOptions = [
+  { label: "Não conferido", value: "NAO_CONFERIDO", icon: CircleMinus, accent: "text-muted", activeClass: "border-muted/40 bg-muted/10 text-graphite" },
+  { label: "Localizado", value: "LOCALIZADO", icon: CircleCheck, accent: "text-civic", activeClass: "border-civic bg-civic/10 text-civic" },
+  { label: "Não localizado", value: "NAO_LOCALIZADO", icon: CircleX, accent: "text-danger", activeClass: "border-danger bg-danger/10 text-danger" },
+  { label: "Divergente", value: "DIVERGENTE", icon: TriangleAlert, accent: "text-amber", activeClass: "border-amber bg-amber/10 text-amber" },
+  { label: "Sem etiqueta", value: "SEM_ETIQUETA", icon: Tag, accent: "text-violet-600", activeClass: "border-violet-300 bg-violet-50 text-violet-700" },
+  { label: "Em análise", value: "EM_ANALISE", icon: CircleHelp, accent: "text-sky-600", activeClass: "border-sky-300 bg-sky-50 text-sky-700" },
+  { label: "Transferido", value: "TRANSFERIDO", icon: ArrowRight, accent: "text-muted", activeClass: "border-line bg-white text-graphite" },
+  { label: "Baixado", value: "BAIXADO", icon: Ban, accent: "text-danger", activeClass: "border-danger bg-danger/10 text-danger" }
 ];
 
 const conditionGroups: { key: ConditionKey; title: string; options: Option[] }[] = [
@@ -169,6 +208,43 @@ const conditionGroups: { key: ConditionKey; title: string; options: Option[] }[]
   }
 ];
 
+const quickConditionValues: Record<ConditionKey, string[]> = {
+  operationalConditions: [
+    "EM_USO",
+    "FUNCIONANDO_NORMALMENTE",
+    "FUNCIONANDO_PARCIALMENTE",
+    "INOPERANTE",
+    "NECESSITA_MANUTENCAO_CORRETIVA",
+    "SEM_TESTES_NO_MOMENTO"
+  ],
+  physicalConditions: ["EXCELENTE_ESTADO", "BOM_ESTADO", "ESTADO_REGULAR", "MAU_ESTADO", "ETIQUETA_ILEGIVEL", "SEM_ETIQUETA_PATRIMONIAL"],
+  administrativeConditions: ["LOCALIZADO_SETOR_CORRETO", "LOCALIZADO_SETOR_DIVERGENTE", "RESPONSAVEL_NAO_IDENTIFICADO", "CADASTRO_DESATUALIZADO"],
+  technicalComplements: ["ACESSORIOS_COMPLETOS", "ACESSORIOS_INCOMPLETOS", "SEM_CABO_ENERGIA", "SEM_TONER_CARTUCHO", "NECESSITA_ATUALIZACAO_CADASTRAL"]
+};
+
+const operatorQuickChips: { key: ConditionKey; value: string; label: string; className: string }[] = [
+  { key: "operationalConditions", value: "EM_USO", label: "Em uso", className: "border-sky-200 bg-sky-50 text-sky-700" },
+  { key: "operationalConditions", value: "FUNCIONANDO_NORMALMENTE", label: "Funcionando", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  { key: "operationalConditions", value: "FUNCIONANDO_PARCIALMENTE", label: "Parcial", className: "border-amber-200 bg-amber-50 text-amber-700" },
+  { key: "operationalConditions", value: "INOPERANTE", label: "Inoperante", className: "border-red-200 bg-red-50 text-red-700" },
+  { key: "physicalConditions", value: "EXCELENTE_ESTADO", label: "Excelente", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  { key: "physicalConditions", value: "BOM_ESTADO", label: "Bom", className: "border-civic/25 bg-civic/10 text-civic" },
+  { key: "physicalConditions", value: "ESTADO_REGULAR", label: "Regular", className: "border-amber-200 bg-amber-50 text-amber-700" },
+  { key: "physicalConditions", value: "MAU_ESTADO", label: "Mau estado", className: "border-orange-200 bg-orange-50 text-orange-700" },
+  { key: "physicalConditions", value: "ETIQUETA_ILEGIVEL", label: "Etiqueta ilegível", className: "border-violet-200 bg-violet-50 text-violet-700" },
+  { key: "physicalConditions", value: "SEM_ETIQUETA_PATRIMONIAL", label: "Sem etiqueta", className: "border-red-200 bg-red-50 text-red-700" },
+  { key: "technicalComplements", value: "NECESSITA_ATUALIZACAO_CADASTRAL", label: "Atualizar cadastro", className: "border-sky-200 bg-sky-50 text-sky-700" }
+];
+
+const conditionTabLabels: Record<ConditionKey, string> = {
+  operationalConditions: "Operacional",
+  physicalConditions: "Fisica",
+  administrativeConditions: "Administrativa",
+  technicalComplements: "Tecnica"
+};
+
+const operatorSteps = ["Identificar", "Status", "Condição", "Observação", "Salvar"];
+
 const positiveValues = new Set([
   "EM_USO",
   "FUNCIONANDO_NORMALMENTE",
@@ -268,6 +344,8 @@ export function InventoriesPage() {
   const [qrInput, setQrInput] = useState("");
   const [qrMessage, setQrMessage] = useState("");
   const [highlightedItemId, setHighlightedItemId] = useState("");
+  const [selectedItemId, setSelectedItemId] = useState("");
+  const [lastSavedItemId, setLastSavedItemId] = useState("");
 
   const load = async () => {
     const [inventoryResponse, departmentResponse] = await Promise.all([
@@ -284,6 +362,9 @@ export function InventoriesPage() {
   }, []);
 
   const selected = inventories.find((inventory) => inventory.id === selectedId);
+  const selectedItems = selected?.items ?? [];
+  const currentItem = selectedItems.find((item) => item.id === selectedItemId) ?? selectedItems[0] ?? null;
+  const currentItemIndex = currentItem ? selectedItems.findIndex((item) => item.id === currentItem.id) : -1;
   const activeInventoryByDepartment = useMemo(() => {
     const map = new Map<string, Inventory>();
     inventories.forEach((inventory) => {
@@ -300,6 +381,15 @@ export function InventoriesPage() {
   const selectedDepartment = departments.find((department) => department.id === departmentId);
   const activeInventoryForDepartment = departmentId ? activeInventoryByDepartment.get(departmentId) : undefined;
   const activeDepartmentMessage = selectedDepartment && activeInventoryForDepartment ? inventoryActiveMessage(selectedDepartment.name) : "";
+  const showActiveDepartmentNotice = Boolean(selectedDepartment && activeInventoryForDepartment && activeInventoryForDepartment.id !== selectedId);
+
+  useEffect(() => {
+    if (!selected) {
+      setSelectedItemId("");
+      return;
+    }
+    setSelectedItemId((current) => (selected.items.some((item) => item.id === current) ? current : selected.items[0]?.id ?? ""));
+  }, [selected?.id, selected?.items.length]);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -319,13 +409,14 @@ export function InventoriesPage() {
       });
       await load();
       setSelectedId(response.data.id);
+      setDepartmentId("");
       setMessage(`Inventário ${response.data.name} criado.`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Não foi possível iniciar o inventário.");
     }
   };
 
-  const saveItem = async (itemId: string, draft: InventoryDraft) => {
+  const saveItem = async (itemId: string, draft: InventoryDraft, options?: { advance?: boolean }) => {
     if (!selected || isSelectedReadOnly) return;
     await api(`/api/inventories/${selected.id}/items/${itemId}/check`, {
       method: "POST",
@@ -333,7 +424,21 @@ export function InventoriesPage() {
     });
     const response = await api<{ data: Inventory[] }>("/api/inventories");
     setInventories(response.data);
-    setMessage("Conferência salva.");
+    setLastSavedItemId(itemId);
+    setMessage(options?.advance ? "Conferência salva. Próximo item selecionado." : "Conferência salva.");
+    if (options?.advance) {
+      const updatedInventory = response.data.find((inventory) => inventory.id === selected.id);
+      const nextItem = findNextInventoryItem(updatedInventory?.items ?? selectedItems, itemId, true);
+      if (nextItem) setSelectedItemId(nextItem.id);
+    }
+  };
+
+  const skipCurrentItem = () => {
+    const nextItem = findNextInventoryItem(selectedItems, selectedItemId, false);
+    if (nextItem) {
+      setSelectedItemId(nextItem.id);
+      setHighlightedItemId("");
+    }
   };
 
   const finishInventory = async () => {
@@ -384,12 +489,14 @@ export function InventoriesPage() {
     }
 
     setHighlightedItemId(item.id);
+    setSelectedItemId(item.id);
     setQrOpen(false);
     setQrInput("");
     setQrMessage("");
     setMessage(`Bem localizado para conferência: ${item.asset.name}.`);
     window.setTimeout(() => {
-      document.getElementById(`inventory-item-${item.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("inventory-operator-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById(`inventory-queue-${item.id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     }, 80);
     window.setTimeout(() => setHighlightedItemId((current) => (current === item.id ? "" : current)), 3200);
   };
@@ -401,14 +508,35 @@ export function InventoriesPage() {
       <SectionHeader
         title="Sistema de Inventários"
         eyebrow="conferência física expandida"
-        action={selected ? <Badge tone="success">{localizedCount} localizados</Badge> : null}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {selected ? <Badge tone="success">{localizedCount} localizados</Badge> : null}
+            <Link
+              to="/app/inventarios2"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-white/80 px-3 font-mono text-xs font-semibold uppercase text-graphite transition hover:border-civic hover:text-civic"
+            >
+              <ArrowRight className="h-4 w-4" />
+              Inventarios 2
+            </Link>
+          </div>
+        }
       />
       {message ? <p className="mb-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
-      <Panel className="mb-4 p-5 shadow-glass md:sticky md:top-[76px] md:z-10 md:bg-paper/90 md:backdrop-blur-2xl">
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)] xl:items-end">
+      <Panel className="mb-4 p-3 shadow-glass md:sticky md:top-[76px] md:z-10 md:bg-paper/92 md:backdrop-blur-2xl">
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)] xl:items-end">
           <div>
-            <h2 className="mb-4 text-lg font-semibold">Criar inventário</h2>
-            <form className="grid gap-3 lg:grid-cols-[minmax(260px,360px)_auto] lg:items-end" onSubmit={create}>
+            <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-mono text-[10px] uppercase text-civic">Controle de inventário</p>
+                <h2 className="text-base font-semibold text-graphite">Criar inventário</h2>
+              </div>
+              {selectedDepartment && !activeInventoryForDepartment ? (
+                <p className="text-xs text-muted">
+                  Nome automático para <strong className="text-graphite">{selectedDepartment.name}</strong>.
+                </p>
+              ) : null}
+            </div>
+            <form className="grid gap-3 lg:grid-cols-[minmax(220px,320px)_minmax(180px,220px)] lg:items-end" onSubmit={create}>
               <Field label="Departamento">
                 <CustomSelect
                   value={departmentId}
@@ -417,28 +545,24 @@ export function InventoriesPage() {
                   options={departments.map((department) => ({ label: department.name, value: department.id }))}
                 />
               </Field>
-              {activeInventoryForDepartment && selectedDepartment ? (
-                <div className="rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber lg:col-span-2">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <p>{activeDepartmentMessage}</p>
-                    </div>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedId(activeInventoryForDepartment.id)}>
-                      Abrir atual
-                    </Button>
-                  </div>
-                </div>
-              ) : selectedDepartment ? (
-                <p className="rounded-md border border-line bg-white/70 p-3 text-sm text-muted lg:col-span-2">
-                  O nome oficial será gerado automaticamente para <strong className="text-graphite">{selectedDepartment.name}</strong>.
-                </p>
-              ) : null}
-              <Button className="w-full whitespace-nowrap lg:w-auto" disabled={!departmentId || Boolean(activeInventoryForDepartment)}>
+              <Button className="w-full whitespace-nowrap" disabled={!departmentId || Boolean(activeInventoryForDepartment)}>
                 <ShieldCheck className="h-4 w-4" />
                 Iniciar inventário
               </Button>
             </form>
+            {showActiveDepartmentNotice && activeInventoryForDepartment ? (
+              <div className="mt-2 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-sm text-amber">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p className="line-clamp-2">{activeDepartmentMessage}</p>
+                  </div>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedId(activeInventoryForDepartment.id)}>
+                    Abrir atual
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
           <div>
             <Field label="Inventário ativo">
@@ -446,68 +570,62 @@ export function InventoriesPage() {
             </Field>
           </div>
         </div>
+        {selected ? (
+          <div className="mt-3 grid gap-3 border-t border-line pt-3 lg:grid-cols-[auto_minmax(180px,1fr)_auto] lg:items-center">
+            <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={inventoryStatusTone(selected.status)}>{inventoryStatusLabel(selected.status)}</Badge>
+                <span className="font-mono text-[11px] uppercase text-muted">
+                  {selected.progress.checked}/{selected.progress.total} conferidos
+                </span>
+                <Badge tone={selectedSummary.percent >= 100 ? "success" : "warning"}>{selectedSummary.percent}% concluído</Badge>
+            </div>
+            <div className="h-2 rounded-full bg-[#e8efed]">
+              <div className="h-2 rounded-full bg-civic" style={{ width: `${selected.progress.percent}%` }} />
+            </div>
+            <div className="flex flex-wrap gap-2 lg:justify-end">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setQrOpen(true)}>
+                <QrCode className="h-4 w-4" />
+                Ler QR
+              </Button>
+              {isSelectedTerminal ? (
+                <Button type="button" variant="secondary" size="sm" disabled>
+                  {selected.status === "CANCELADO" ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                  Inventário {inventoryStatusLabel(selected.status)}
+                </Button>
+              ) : (
+                <>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setCancelOpen(true)}>
+                    <Ban className="h-4 w-4" />
+                    Cancelar
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={() => setFinishOpen(true)}>
+                    <Flag className="h-4 w-4" />
+                    Finalizar
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : null}
       </Panel>
 
       <Panel className="p-5">
           {selected ? (
             <>
-              <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-semibold">{selected.name}</h2>
-                    <Badge tone={inventoryStatusTone(selected.status)}>{inventoryStatusLabel(selected.status)}</Badge>
-                  </div>
-                  <p className="mt-2 font-mono text-xs uppercase text-muted">
-                    {selected.progress.checked} de {selected.progress.total} conferidos
-                    {selected.endDate ? ` · finalizado em ${formatDate(selected.endDate)}` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Button type="button" variant="secondary" onClick={() => setQrOpen(true)}>
-                    <QrCode className="h-4 w-4" />
-                    Ler QR
-                  </Button>
-                  {isSelectedTerminal ? (
-                    <Button type="button" variant="secondary" disabled>
-                      {selected.status === "CANCELADO" ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-                      Inventário {inventoryStatusLabel(selected.status)}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button type="button" variant="secondary" onClick={() => setCancelOpen(true)}>
-                        <Ban className="h-4 w-4" />
-                        Cancelar inventário
-                      </Button>
-                      <Button type="button" variant="danger" onClick={() => setFinishOpen(true)}>
-                        <Flag className="h-4 w-4" />
-                        Finalizar inventário
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className="mb-5 h-2 rounded bg-[#e8efed]">
-                <div className="h-2 rounded bg-civic" style={{ width: `${selected.progress.percent}%` }} />
-              </div>
-              <InventorySummaryPanel summary={selectedSummary} finished={Boolean(isSelectedReadOnly)} />
-              {isSelectedReadOnly ? (
-                <div className="mb-5 rounded-md border border-civic/20 bg-civic/10 p-4 text-sm text-civic">
-                  <div className="flex items-start gap-3">
-                    {selected.status === "CANCELADO" ? <Ban className="mt-0.5 h-5 w-5 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />}
-                    <div>
-                      <p className="font-semibold text-graphite">Inventário {inventoryStatusLabel(selected.status)} e bloqueado para edição.</p>
-                      <p className="mt-1 text-muted">
-                        As conferências permanecem disponíveis para consulta. Para alterar dados, crie um novo inventário ou reabra o fluxo futuramente.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-              <div className="grid gap-4">
-                {selected.items.map((item) => (
-                  <InventoryItemCard key={item.id} item={item} onSave={saveItem} readOnly={Boolean(isSelectedReadOnly)} highlighted={highlightedItemId === item.id} />
-                ))}
-              </div>
+              <OperatorModeOverview inventory={selected} item={currentItem} summary={selectedSummary} onQr={() => setQrOpen(true)} />
+              <InventoryOperatorWorkbench
+                inventory={selected}
+                item={currentItem}
+                itemIndex={currentItemIndex}
+                items={selectedItems}
+                summary={selectedSummary}
+                readOnly={Boolean(isSelectedReadOnly)}
+                highlightedItemId={highlightedItemId}
+                lastSavedItemId={lastSavedItemId}
+                onSelectItem={setSelectedItemId}
+                onSave={saveItem}
+                onSkip={skipCurrentItem}
+              />
             </>
           ) : (
             <p className="text-muted">Crie ou selecione um inventário.</p>
@@ -855,6 +973,485 @@ function InventoryQrDialog({
   );
 }
 
+function OperatorModeOverview({
+  inventory,
+  item,
+  summary,
+  onQr
+}: {
+  inventory: Inventory;
+  item: InventoryItem | null;
+  summary: InventorySummary;
+  onQr: () => void;
+}) {
+  const departmentName = inventory.department?.name ?? item?.asset.department.name ?? "Departamento não informado";
+  return (
+    <div className="mb-4">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 className="text-2xl font-semibold leading-tight text-graphite">Modo Operador</h2>
+          <p className="mt-1 text-sm text-muted">Conferência física de inventário</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge tone={inventoryStatusTone(inventory.status)}>{inventoryStatusLabel(inventory.status)}</Badge>
+          <Badge tone={summary.percent >= 100 ? "success" : "warning"}>{summary.percent}% concluído</Badge>
+        </div>
+      </div>
+
+      <div className="grid gap-4 rounded-md border border-line bg-white/80 p-4 shadow-tight lg:grid-cols-[1fr_1.2fr_1fr_auto] lg:items-center">
+        <div className="flex min-w-0 gap-3 lg:border-r lg:border-line lg:pr-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
+            <Building2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase text-muted">Departamento</p>
+            <h3 className="truncate text-base font-semibold text-graphite">{departmentName}</h3>
+          </div>
+        </div>
+        <div className="min-w-0 lg:border-r lg:border-line lg:px-4">
+          <p className="font-mono text-[10px] uppercase text-muted">Inventário ativo</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-base font-semibold text-graphite">{inventory.name}</h3>
+            <Badge tone={inventoryStatusTone(inventory.status)}>{inventoryStatusLabel(inventory.status)}</Badge>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Iniciado em {inventory.startDate ? formatDateTime(inventory.startDate) : "data não informada"}
+            {inventory.responsible?.name ? ` por ${inventory.responsible.name}` : ""}
+          </p>
+        </div>
+        <div className="min-w-0 lg:border-r lg:border-line lg:px-4">
+          <p className="font-mono text-[10px] uppercase text-muted">Progresso</p>
+          <div className="mt-1 flex items-end gap-2">
+            <strong className="text-base text-graphite">
+              {summary.checked} de {summary.total} itens
+            </strong>
+            <span className="text-sm text-muted">{summary.percent}%</span>
+          </div>
+          <div className="mt-2 h-2 rounded-full bg-[#e8efed]">
+            <div className="h-2 rounded-full bg-civic" style={{ width: `${summary.percent}%` }} />
+          </div>
+        </div>
+        <div className="min-w-[160px]">
+          <p className="mb-2 font-mono text-[10px] uppercase text-muted">QRCode</p>
+          <Button type="button" variant="secondary" className="w-full" onClick={onQr}>
+            <QrCode className="h-4 w-4" />
+            Ler QR
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InventoryOperatorWorkbench({
+  inventory,
+  item,
+  itemIndex,
+  items,
+  summary,
+  readOnly,
+  highlightedItemId,
+  lastSavedItemId,
+  onSelectItem,
+  onSave,
+  onSkip
+}: {
+  inventory: Inventory;
+  item: InventoryItem | null;
+  itemIndex: number;
+  items: InventoryItem[];
+  summary: InventorySummary;
+  readOnly: boolean;
+  highlightedItemId: string;
+  lastSavedItemId: string;
+  onSelectItem: (itemId: string) => void;
+  onSave: (itemId: string, draft: InventoryDraft, options?: { advance?: boolean }) => Promise<void>;
+  onSkip: () => void;
+}) {
+  const [draft, setDraft] = useState<InventoryDraft>(() => (item ? itemToDraft(item) : emptyDraft()));
+  const [saving, setSaving] = useState(false);
+  const [advancedDetailsOpen, setAdvancedDetailsOpen] = useState(false);
+
+  useEffect(() => {
+    setDraft(item ? itemToDraft(item) : emptyDraft());
+    setAdvancedDetailsOpen(false);
+  }, [item]);
+
+  if (!item) {
+    return (
+      <div className="rounded-md border border-dashed border-line bg-white/70 p-6 text-center text-muted">
+        Nenhum bem encontrado para este inventário.
+      </div>
+    );
+  }
+
+  const selectedTotal =
+    draft.operationalConditions.length +
+    draft.physicalConditions.length +
+    draft.administrativeConditions.length +
+    draft.technicalComplements.length;
+  const savedIndicatorVisible = lastSavedItemId === item.id || (item.situation !== "NAO_CONFERIDO" && Boolean(item.checkedAt));
+  const isHighlighted = highlightedItemId === item.id;
+  const currentSituationLabel = situationLabel(draft.situation);
+  const stepStatus = getOperatorStepStatus(draft, selectedTotal, savedIndicatorVisible);
+  const setSituation = (situation: string) => {
+    if (readOnly) return;
+    setDraft((current) => ({
+      ...current,
+      situation,
+      operationalConditions: situation === "LOCALIZADO" ? current.operationalConditions : [],
+      physicalConditions: situation === "LOCALIZADO" ? current.physicalConditions : [],
+      administrativeConditions: situation === "LOCALIZADO" ? current.administrativeConditions : [],
+      technicalComplements: situation === "LOCALIZADO" ? current.technicalComplements : []
+    }));
+  };
+
+  const toggle = (key: ConditionKey, value: string) => {
+    if (readOnly) return;
+    setDraft((current) => {
+      const values = current[key];
+      return {
+        ...current,
+        [key]: values.includes(value) ? values.filter((itemValue) => itemValue !== value) : [...values, value]
+      };
+    });
+  };
+
+  const resetLocalizadoDetails = () => {
+    if (readOnly) return;
+    setDraft((current) => ({
+      ...current,
+      operationalConditions: [],
+      physicalConditions: [],
+      administrativeConditions: [],
+      technicalComplements: []
+    }));
+  };
+
+  const clearConditionGroup = (key: ConditionKey) => {
+    if (readOnly) return;
+    setDraft((current) => ({
+      ...current,
+      [key]: []
+    }));
+  };
+
+  const submit = async (advance: boolean) => {
+    if (readOnly) return;
+    setSaving(true);
+    try {
+      await onSave(item.id, draft.situation === "LOCALIZADO" ? draft : clearDraftDetails(draft), { advance });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section id="inventory-operator-panel" className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div
+          className={clsx(
+            "min-w-0 rounded-md border bg-white/88 p-5 transition duration-500",
+            isHighlighted ? "border-civic shadow-[0_0_0_3px_rgba(15,118,110,.16),0_18px_60px_rgba(15,118,110,.16)]" : "border-line shadow-tight"
+          )}
+        >
+          <div className="grid gap-4 border-b border-line pb-5 lg:grid-cols-[minmax(0,1fr)_240px]">
+            <div className="min-w-0 rounded-md border border-dashed border-civic/30 bg-[#f8fcfb] p-4">
+              <div className="flex min-w-0 gap-4">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-civic/15 bg-civic/8 text-civic">
+                  <Monitor className="h-8 w-8" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-mono text-[11px] font-semibold uppercase text-civic">Bem atual</p>
+                  <h3 className="mt-2 text-2xl font-semibold uppercase leading-tight text-graphite">{item.asset.name}</h3>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <span className="rounded-md border border-civic bg-civic px-3 py-2 font-mono text-xs font-semibold uppercase text-white shadow-tight">
+                      {item.asset.code}
+                    </span>
+                    <span className="text-sm text-muted">Código patrimonial</span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-3 border-t border-line pt-4 md:grid-cols-4">
+                <DetailMetric label="Departamento" value={item.asset.department.name} />
+                <DetailMetric label="Responsável" value={item.asset.responsible || "Não informado"} />
+                <DetailMetric label="Última conferência" value={item.checkedAt ? formatDate(item.checkedAt) : "Não conferido"} />
+                <DetailMetric label="Status atual" value={currentSituationLabel} emphasized />
+              </div>
+            </div>
+            <div className="rounded-md border border-line bg-[#fbfefd] p-4 text-center">
+              <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-4 border-civic/10 text-civic">
+                <ThumbsUp className="h-7 w-7" />
+              </span>
+              <p className="mt-3 font-semibold text-civic">{savedIndicatorVisible ? "Conferência salva" : "Aguardando registro"}</p>
+              <p className="mt-1 text-sm text-muted">
+                {savedIndicatorVisible && item.checkedAt ? `às ${formatTime(item.checkedAt)}` : readOnly ? "Somente leitura" : "salve ao concluir"}
+              </p>
+            </div>
+          </div>
+
+          <section className="border-b border-line py-5">
+            <SectionNumberTitle number="1." title="Status do bem" description="Selecione a situação atual do bem" />
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {operatorStatusOptions.map((option) => {
+                const active = draft.situation === option.value;
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => setSituation(option.value)}
+                    className={clsx(
+                      "min-h-[104px] rounded-md border bg-[#fdfdfd] p-3 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-civic disabled:cursor-not-allowed",
+                      active ? option.activeClass : "border-line text-graphite hover:border-civic hover:shadow-tight"
+                    )}
+                    aria-pressed={active}
+                  >
+                    <Icon className={clsx("mx-auto h-8 w-8", active ? "" : option.accent)} />
+                    <span className="mt-3 block font-mono text-[12px] font-semibold uppercase leading-tight">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="border-b border-line py-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <SectionNumberTitle number="2." title="Condição" suffix="(se aplicável)" description="Estado físico e operacional observado" />
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-md border border-transparent px-2 py-1 font-mono text-[11px] font-semibold uppercase text-civic hover:border-civic/25 hover:bg-civic/10"
+                onClick={() => setAdvancedDetailsOpen((current) => !current)}
+              >
+                {advancedDetailsOpen ? "Ver menos" : "Ver mais"}
+                <ChevronDown className={clsx("h-4 w-4 transition", advancedDetailsOpen && "rotate-180")} />
+              </button>
+            </div>
+            {draft.situation === "LOCALIZADO" ? (
+              <>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {operatorQuickChips.map((chip) => {
+                    const active = draft[chip.key].includes(chip.value);
+                    return (
+                      <button
+                        key={`${chip.key}-${chip.value}`}
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => toggle(chip.key, chip.value)}
+                        className={clsx(
+                          "rounded-full border px-4 py-2 font-mono text-[11px] font-semibold uppercase transition disabled:cursor-not-allowed",
+                          active ? chip.className : "border-line bg-white text-muted hover:border-civic hover:text-civic"
+                        )}
+                        aria-pressed={active}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {advancedDetailsOpen ? (
+                  <AdvancedConditionPanel
+                    valuesByKey={draft}
+                    disabled={readOnly}
+                    onToggle={toggle}
+                    onClearGroup={clearConditionGroup}
+                    onClearAll={resetLocalizadoDetails}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <div className="mt-4 rounded-md border border-line bg-[#f8fcfb] p-3 text-sm text-muted">
+                A condição detalhada será aberta quando o status principal for <strong className="text-graphite">Localizado</strong>.
+              </div>
+            )}
+          </section>
+
+          <section className="pt-5">
+            <SectionNumberTitle number="3." title="Observação" suffix="(opcional)" description="Adicione informações complementares" />
+            <div className="mt-3 rounded-md border border-line bg-[#fdfdfd]">
+              <Textarea
+                value={draft.comment}
+                maxLength={300}
+                disabled={readOnly}
+                className="min-h-[76px] border-0 bg-transparent shadow-none focus:ring-0"
+                onChange={(event) => setDraft((current) => ({ ...current, comment: event.target.value }))}
+                placeholder="Digite uma observação sobre o bem..."
+              />
+              <div className="border-t border-line px-3 py-2 text-right font-mono text-[11px] text-muted">{draft.comment.length} / 300 caracteres</div>
+            </div>
+            <div className="mt-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+              <p className="font-mono text-[11px] uppercase text-muted">
+                Inventário: {inventory.name} · item {itemIndex + 1} de {items.length}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="secondary" onClick={onSkip}>
+                  <SkipForward className="h-4 w-4" />
+                  Pular
+                </Button>
+                <Button type="button" onClick={() => void submit(false)} disabled={readOnly || saving}>
+                  {readOnly ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+                  {readOnly ? "Somente leitura" : saving ? "Salvando..." : "Salvar conferência"}
+                </Button>
+                <Button type="button" onClick={() => void submit(true)} disabled={readOnly || saving}>
+                  <ArrowRight className="h-4 w-4" />
+                  Salvar e próximo
+                </Button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <OperatorStepper states={stepStatus} />
+      </div>
+
+      <InventoryQueue items={items} selectedItemId={item.id} onSelectItem={onSelectItem} />
+    </section>
+  );
+}
+
+function OperatorSummaryStrip({ summary }: { summary: InventorySummary }) {
+  const items = [
+    { label: "Conferidos", value: summary.checked, tone: summary.checked > 0 ? ("success" as const) : ("neutral" as const) },
+    { label: "Pendentes", value: summary.pending, tone: summary.pending > 0 ? ("warning" as const) : ("success" as const) },
+    { label: "Localizados", value: summary.localized, tone: "success" as const },
+    { label: "Divergentes", value: summary.divergent, tone: summary.divergent > 0 ? ("warning" as const) : ("neutral" as const) },
+    { label: "Não localizados", value: summary.notLocalized, tone: summary.notLocalized > 0 ? ("danger" as const) : ("neutral" as const) },
+    { label: "Sem etiqueta", value: summary.noTag, tone: summary.noTag > 0 ? ("warning" as const) : ("neutral" as const) }
+  ];
+
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-md border border-line bg-white/80 p-3">
+          <p className="font-mono text-[10px] uppercase text-muted">{item.label}</p>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <strong className="text-lg text-graphite">{item.value}</strong>
+            <Badge tone={item.tone}>{item.label}</Badge>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function InventoryQueue({
+  items,
+  selectedItemId,
+  onSelectItem
+}: {
+  items: InventoryItem[];
+  selectedItemId: string;
+  onSelectItem: (itemId: string) => void;
+}) {
+  return (
+    <div className="rounded-md border border-line bg-white/75 p-3">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ListChecks className="h-4 w-4 text-civic" />
+          <h4 className="font-semibold text-graphite">Fila de conferência</h4>
+        </div>
+        <span className="font-mono text-[11px] uppercase text-muted">{items.length} itens</span>
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {items.map((item, index) => {
+          const active = item.id === selectedItemId;
+          const tone = situationTone(item.situation);
+          return (
+            <button
+              id={`inventory-queue-${item.id}`}
+              key={item.id}
+              type="button"
+              onClick={() => onSelectItem(item.id)}
+              className={clsx(
+                "min-w-[230px] rounded-md border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-civic",
+                active ? "border-civic bg-civic/10 shadow-tight" : "border-line bg-[#fdfdfd] hover:border-civic"
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-mono text-[11px] font-semibold uppercase text-muted">#{String(index + 1).padStart(2, "0")}</span>
+                <Badge tone={tone}>{situationLabel(item.situation)}</Badge>
+              </div>
+              <p className="mt-2 truncate font-semibold text-graphite">{item.asset.name}</p>
+              <p className="mt-1 truncate font-mono text-[11px] uppercase text-muted">{item.asset.code}</p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-[#fdfdfd]/80 px-3 py-2">
+      <span className="font-mono text-[10px] uppercase text-muted">{label}</span>
+      <strong className="truncate text-right text-graphite">{value}</strong>
+    </div>
+  );
+}
+
+function DetailMetric({ label, value, emphasized }: { label: string; value: string; emphasized?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <p className="font-mono text-[10px] uppercase text-muted">{label}</p>
+      <p
+        className={clsx(
+          "mt-2 truncate text-sm text-graphite",
+          emphasized && "inline-flex rounded-md border border-line bg-[#eef2f1] px-3 py-2 font-mono text-[11px] font-semibold uppercase text-muted"
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function SectionNumberTitle({ number, title, suffix, description }: { number: string; title: string; suffix?: string; description: string }) {
+  return (
+    <div>
+      <h4 className="text-lg font-semibold text-civic">
+        {number} {title} {suffix ? <span className="text-sm italic text-civic">{suffix}</span> : null}
+      </h4>
+      <p className="mt-1 text-sm text-muted">{description}</p>
+    </div>
+  );
+}
+
+function OperatorStepper({ states }: { states: ("done" | "active" | "todo")[] }) {
+  const descriptions = ["Confirme o bem e o código", "Informe a situação do bem", "Estado de conservação", "Adicione informações", "Registrar conferência"];
+  return (
+    <aside className="rounded-md border border-line bg-white/86 p-5">
+      <ol className="space-y-1">
+        {operatorSteps.map((step, index) => {
+          const state = states[index];
+          return (
+            <li key={step} className="grid grid-cols-[36px_1fr] gap-3">
+              <div className="flex flex-col items-center">
+                <span
+                  className={clsx(
+                    "flex h-9 w-9 items-center justify-center rounded-full border font-mono text-sm font-semibold",
+                    state === "done" && "border-civic bg-civic text-white",
+                    state === "active" && "border-civic bg-civic text-white shadow-[0_0_0_5px_rgba(15,118,110,.12)]",
+                    state === "todo" && "border-muted/30 bg-muted/20 text-muted"
+                  )}
+                >
+                  {state === "done" ? <CheckCircle2 className="h-4 w-4" /> : index + 1}
+                </span>
+                {index < operatorSteps.length - 1 ? <span className="my-1 h-9 border-l border-dashed border-muted/45" /> : null}
+              </div>
+              <div className={clsx("min-h-[62px] rounded-md px-3 py-2", state === "active" && "border border-civic/15 bg-civic/8")}>
+                <p className="font-semibold text-graphite">{step}</p>
+                <p className="mt-1 text-sm text-muted">{descriptions[index]}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </aside>
+  );
+}
+
 function InventoryItemCard({
   item,
   onSave,
@@ -1047,6 +1644,129 @@ function InventoryItemCard({
   );
 }
 
+function AdvancedConditionPanel({
+  valuesByKey,
+  disabled,
+  onToggle,
+  onClearGroup,
+  onClearAll
+}: {
+  valuesByKey: Record<ConditionKey, string[]>;
+  disabled: boolean;
+  onToggle: (key: ConditionKey, value: string) => void;
+  onClearGroup: (key: ConditionKey) => void;
+  onClearAll: () => void;
+}) {
+  const [activeKey, setActiveKey] = useState<ConditionKey>("operationalConditions");
+  const [search, setSearch] = useState("");
+  const activeGroup = conditionGroups.find((group) => group.key === activeKey) ?? conditionGroups[0];
+  const selectedTotal = conditionGroups.reduce((total, group) => total + valuesByKey[group.key].length, 0);
+  const normalizedSearch = search.trim().toLocaleLowerCase("pt-BR");
+  const filteredOptions = useMemo(
+    () =>
+      activeGroup.options.filter((option) => {
+        if (!normalizedSearch) return true;
+        return option.label.toLocaleLowerCase("pt-BR").includes(normalizedSearch) || option.value.toLocaleLowerCase("pt-BR").includes(normalizedSearch);
+      }),
+    [activeGroup, normalizedSearch]
+  );
+
+  return (
+    <div className="mt-4 rounded-md border border-line bg-[#f8fcfb] p-3 shadow-tight">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] font-semibold uppercase text-civic">Detalhes avançados</p>
+          <h5 className="mt-1 text-base font-semibold text-graphite">{activeGroup.title}</h5>
+          <p className="mt-1 text-sm text-muted">Abra um grupo por vez para manter a conferência compacta.</p>
+        </div>
+        <Badge tone={selectedTotal > 0 ? "success" : "neutral"}>{selectedTotal} marcações</Badge>
+      </div>
+
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {conditionGroups.map((group) => {
+          const active = group.key === activeKey;
+          const count = valuesByKey[group.key].length;
+          return (
+            <button
+              key={group.key}
+              type="button"
+              onClick={() => {
+                setActiveKey(group.key);
+                setSearch("");
+              }}
+              className={clsx(
+                "inline-flex min-w-max items-center gap-2 rounded-md border px-3 py-2 font-mono text-[10px] font-semibold uppercase transition",
+                active ? "border-civic bg-civic text-white shadow-tight" : "border-line bg-white/88 text-muted hover:border-civic hover:text-civic"
+              )}
+              aria-pressed={active}
+            >
+              {conditionTabLabels[group.key]}
+              <span className={clsx("rounded-full px-2 py-0.5", active ? "bg-white/20 text-white" : "bg-civic/10 text-civic")}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center">
+        <label className="min-w-0">
+          <span className="sr-only">Buscar opção de condição</span>
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-10 w-full rounded-md border border-line bg-[#fdfdfd] px-3 font-mono text-xs text-graphite shadow-tight outline-none transition placeholder:text-muted focus:border-civic focus:ring-2 focus:ring-civic/15"
+            placeholder={`Buscar em ${conditionTabLabels[activeKey].toLowerCase()}...`}
+          />
+        </label>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onClearGroup(activeKey)} disabled={disabled || valuesByKey[activeKey].length === 0}>
+          <RotateCcw className="h-4 w-4" />
+          Limpar grupo
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={onClearAll} disabled={disabled || selectedTotal === 0}>
+          <RotateCcw className="h-4 w-4" />
+          Limpar tudo
+        </Button>
+      </div>
+
+      <div className="mt-3 rounded-md border border-line bg-white/82 p-2">
+        <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[10px] uppercase text-muted">
+          <span>{filteredOptions.length} opções</span>
+          <span>{valuesByKey[activeKey].length} selecionados</span>
+        </div>
+        <div className="max-h-44 overflow-y-auto pr-1">
+          {filteredOptions.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {filteredOptions.map((option) => {
+                const active = valuesByKey[activeKey].includes(option.value);
+                const tone = chipTone(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onToggle(activeKey, option.value)}
+                    className={clsx(
+                      "rounded border px-3 py-2 text-left font-mono text-[11px] uppercase transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-civic disabled:cursor-not-allowed disabled:opacity-70",
+                      !active && "border-line bg-white/90 text-muted hover:border-civic hover:text-civic",
+                      active && tone === "success" && "border-civic/25 bg-civic/10 text-civic",
+                      active && tone === "danger" && "border-danger/25 bg-danger/10 text-danger",
+                      active && tone === "warning" && "border-amber/30 bg-amber/10 text-amber"
+                    )}
+                    aria-pressed={active}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-md border border-dashed border-line bg-[#fdfdfd] p-4 text-sm text-muted">Nenhuma opção encontrada para a busca atual.</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ConditionGroup({
   group,
   values,
@@ -1103,6 +1823,17 @@ function itemToDraft(item: InventoryItem): InventoryDraft {
   };
 }
 
+function emptyDraft(): InventoryDraft {
+  return {
+    situation: "NAO_CONFERIDO",
+    comment: "",
+    operationalConditions: [],
+    physicalConditions: [],
+    administrativeConditions: [],
+    technicalComplements: []
+  };
+}
+
 function clearDraftDetails(draft: InventoryDraft): InventoryDraft {
   return {
     ...draft,
@@ -1111,6 +1842,53 @@ function clearDraftDetails(draft: InventoryDraft): InventoryDraft {
     administrativeConditions: [],
     technicalComplements: []
   };
+}
+
+function findNextInventoryItem(items: InventoryItem[], currentItemId: string, preferPending: boolean) {
+  if (!items.length) return null;
+  const currentIndex = Math.max(
+    items.findIndex((item) => item.id === currentItemId),
+    0
+  );
+  const rotatedItems = [...items.slice(currentIndex + 1), ...items.slice(0, currentIndex + 1)];
+  if (preferPending) {
+    return rotatedItems.find((item) => item.id !== currentItemId && item.situation === "NAO_CONFERIDO") ?? rotatedItems[0] ?? items[0];
+  }
+  return rotatedItems[0] ?? items[0];
+}
+
+function situationLabel(value: string) {
+  return mainSituations.find((option) => option.value === value)?.label ?? value.replaceAll("_", " ").toLowerCase();
+}
+
+function situationTone(value: string) {
+  if (value === "LOCALIZADO") return "success" as const;
+  if (value === "NAO_LOCALIZADO" || value === "BAIXADO") return "danger" as const;
+  if (value === "DIVERGENTE" || value === "SEM_ETIQUETA" || value === "EM_ANALISE") return "warning" as const;
+  return "neutral" as const;
+}
+
+function getOperatorStepStatus(draft: InventoryDraft, selectedTotal: number, saved: boolean) {
+  const statusSelected = draft.situation !== "NAO_CONFERIDO";
+  const conditionDone = draft.situation !== "LOCALIZADO" || selectedTotal > 0;
+  const observationDone = draft.comment.trim().length > 0;
+  const states: ("done" | "active" | "todo")[] = ["done", "todo", "todo", "todo", "todo"];
+
+  if (!statusSelected) {
+    states[1] = "active";
+    return states;
+  }
+
+  states[1] = "done";
+  if (!conditionDone) {
+    states[2] = "active";
+    return states;
+  }
+
+  states[2] = "done";
+  states[3] = observationDone ? "done" : "active";
+  states[4] = saved ? "done" : observationDone ? "active" : "todo";
+  return states;
 }
 
 function chipTone(value: string) {
@@ -1159,4 +1937,12 @@ function normalizeLookup(value: string) {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString("pt-BR");
+}
+
+function formatTime(value: string) {
+  return new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
