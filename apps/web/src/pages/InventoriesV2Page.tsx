@@ -52,9 +52,9 @@ type InventorySummary = {
 };
 
 const mainSituations: Option[] = [
-  { label: "Nao conferido", value: "NAO_CONFERIDO" },
+  { label: "Não conferido", value: "NAO_CONFERIDO" },
   { label: "Localizado", value: "LOCALIZADO" },
-  { label: "Nao localizado", value: "NAO_LOCALIZADO" },
+  { label: "Não localizado", value: "NAO_LOCALIZADO" },
   { label: "Divergente", value: "DIVERGENTE" },
   { label: "Transferido", value: "TRANSFERIDO" },
   { label: "Baixado", value: "BAIXADO" },
@@ -86,7 +86,7 @@ const conditionGroups: { key: ConditionKey; shortTitle: string; title: string; o
       ["BAIXO_DESEMPENHO", "Baixo desempenho"],
       ["SUPERAQUECENDO", "Superaquecendo"],
       ["LIGA_NORMALMENTE", "Liga normalmente"],
-      ["NAO_LIGA", "Nao liga"],
+      ["NAO_LIGA", "Não liga"],
       ["SEM_TESTES_NO_MOMENTO", "Sem testes no momento"]
     ].map(([value, label]) => ({ value, label }))
   },
@@ -134,7 +134,7 @@ const conditionGroups: { key: ConditionKey; shortTitle: string; title: string; o
       ["SEM_TERMO_RESPONSABILIDADE", "Sem termo de responsabilidade"],
       ["CADASTRO_DESATUALIZADO", "Cadastro desatualizado"],
       ["NUMERO_PATRIMONIAL_DIVERGENTE", "Numero patrimonial divergente"],
-      ["DESCRICAO_DIVERGENTE", "Descricao divergente"],
+      ["DESCRICAO_DIVERGENTE", "Descrição divergente"],
       ["MODELO_DIVERGENTE", "Modelo divergente"],
       ["SERIE_DIVERGENTE", "Serie divergente"],
       ["ITEM_NAO_CADASTRADO", "Item nao cadastrado"],
@@ -323,7 +323,7 @@ export function InventoriesV2Page() {
     if (!selected) return;
     const lookup = extractQrLookup(qrInput);
     if (!lookup) {
-      setQrMessage("Informe o codigo patrimonial ou cole o payload do QR Code.");
+      setQrMessage("Informe o código patrimonial ou cole o payload do QR Code.");
       return;
     }
     const item = selected.items.find((inventoryItem) => {
@@ -332,7 +332,7 @@ export function InventoriesV2Page() {
       return normalizeLookup(inventoryItem.asset.code) === normalizeLookup(lookup.raw);
     });
     if (!item) {
-      setQrMessage("Nenhum item deste inventario corresponde ao codigo informado.");
+      setQrMessage("Nenhum item deste inventário corresponde ao código informado.");
       return;
     }
     setSelectedItemId(item.id);
@@ -353,7 +353,7 @@ export function InventoriesV2Page() {
               <CustomSelect value={departmentId} onChange={changeDepartment} options={departmentOptions} placeholder="Selecionar departamento" />
             </Field>
             <Field label="Inventario ativo">
-              <CustomSelect value={selectedId} onChange={setSelectedId} options={inventoryOptions} placeholder="Selecionar inventario" />
+              <CustomSelect value={selectedId} onChange={setSelectedId} options={inventoryOptions} placeholder="Selecionar inventário" />
             </Field>
             <Button type="button" variant="secondary" className="h-14 min-w-[118px]" onClick={() => setQrOpen(true)} disabled={!selected}>
               <QrCode className="h-5 w-5" />
@@ -364,11 +364,11 @@ export function InventoriesV2Page() {
             </Button>
             <Button type="button" className="h-14 min-w-[180px]" onClick={() => setPaused((current) => !current)} disabled={!selected || terminal}>
               {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
-              {paused ? "Retomar inventario" : "Pausar inventario"}
+              {paused ? "Retomar inventário" : "Pausar inventário"}
             </Button>
             <Button type="button" variant="secondary" className="h-14 min-w-[190px] text-civic" onClick={() => setFinishOpen(true)} disabled={!selected || terminal}>
               <Flag className="h-5 w-5" />
-              Finalizar inventario
+              Finalizar inventário
             </Button>
           </div>
         </section>
@@ -427,13 +427,13 @@ export function InventoriesV2Page() {
             />
           </>
         ) : (
-          <section className="mt-4 rounded-md border border-dashed border-line bg-white/70 p-8 text-center text-muted">Selecione um inventario para iniciar o modo operacional.</section>
+          <section className="mt-4 rounded-md border border-dashed border-line bg-white/70 p-8 text-center text-muted">Selecione um inventário para iniciar o modo operacional.</section>
         )}
       </div>
 
-      <Dialog open={finishOpen && Boolean(selected)} title="Finalizar inventario" onClose={() => setFinishOpen(false)}>
+      <Dialog open={finishOpen && Boolean(selected)} title="Finalizar inventário" onClose={() => setFinishOpen(false)}>
         <div className="rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber">
-          Esta acao finaliza o inventario atual e deixa a conferencia somente para consulta.
+          Esta ação finaliza o inventário atual e deixa a conferência somente para consulta.
         </div>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" onClick={() => setFinishOpen(false)} disabled={finishing}>
@@ -446,8 +446,8 @@ export function InventoriesV2Page() {
         </div>
       </Dialog>
 
-      <Dialog open={qrOpen} title="Conferir por QR ou codigo" onClose={() => setQrOpen(false)}>
-        <Field label="Codigo patrimonial ou payload QR">
+      <Dialog open={qrOpen} title="Conferir por QR ou código" onClose={() => setQrOpen(false)}>
+        <Field label="Código patrimonial ou payload QR">
           <Textarea
             value={qrInput}
             onChange={(event) => {
@@ -477,7 +477,7 @@ function InventoryV2Progress({ selected, summary }: { selected: Inventory; summa
     { label: "Conferidos", value: summary.checked, tone: "success" as const },
     { label: "Pendentes", value: summary.pending, tone: summary.pending > 0 ? ("warning" as const) : ("neutral" as const) },
     { label: "Localizados", value: summary.localized, tone: "success" as const },
-    { label: "Nao localizados", value: summary.notLocalized, tone: summary.notLocalized > 0 ? ("danger" as const) : ("neutral" as const) },
+    { label: "Não localizados", value: summary.notLocalized, tone: summary.notLocalized > 0 ? ("danger" as const) : ("neutral" as const) },
     { label: "Divergentes", value: summary.divergent, tone: summary.divergent > 0 ? ("warning" as const) : ("neutral" as const) },
     { label: "Sem etiqueta", value: summary.noTag, tone: summary.noTag > 0 ? ("warning" as const) : ("neutral" as const) },
     { label: "Em analise", value: summary.inAnalysis, tone: summary.inAnalysis > 0 ? ("warning" as const) : ("neutral" as const) }
@@ -535,8 +535,8 @@ function InventoryV2Queue({
       <div className="border-b border-line p-4">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold uppercase text-graphite">Fila de conferencia</h2>
-            <p className="text-sm text-muted">Ordenado por codigo patrimonial</p>
+            <h2 className="text-lg font-semibold uppercase text-graphite">Fila de conferência</h2>
+            <p className="text-sm text-muted">Ordenado por código patrimonial</p>
           </div>
           <Badge>{totalItems} itens</Badge>
         </div>
@@ -578,7 +578,7 @@ function InventoryV2Queue({
           );
         })}
       </div>
-      <p className="border-t border-line p-3 text-center text-sm text-muted">{totalItems} itens no inventario</p>
+      <p className="border-t border-line p-3 text-center text-sm text-muted">{totalItems} itens no inventário</p>
     </section>
   );
 }
@@ -609,30 +609,32 @@ function InventoryV2AssetCard({
   }
   return (
     <section className={clsx("rounded-md border border-dashed bg-white/84 p-4 shadow-tight transition", highlighted ? "border-civic shadow-[0_0_0_3px_rgba(15,118,110,.16)]" : "border-civic/60")}>
-      <div className="grid gap-5 xl:grid-cols-[160px_minmax(0,1fr)_320px] xl:items-center">
-        <div className="flex aspect-square items-center justify-center rounded-md border border-civic/20 bg-civic/8 text-civic">
-          <Monitor className="h-20 w-20" />
+      <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 sm:grid-cols-[96px_minmax(0,1fr)] min-[1800px]:grid-cols-[112px_minmax(0,1fr)_320px] min-[1800px]:items-center">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center self-start rounded-md border border-civic/20 bg-civic/8 text-civic sm:h-20 sm:w-20 xl:h-24 xl:w-24">
+          <Monitor className="h-9 w-9 sm:h-11 sm:w-11 xl:h-12 xl:w-12" />
         </div>
-        <div className="min-w-0">
-          <p className="font-mono text-[11px] uppercase text-muted">Codigo patrimonial</p>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="break-all font-mono text-2xl font-semibold uppercase text-graphite sm:text-3xl">{item.asset.code}</h2>
-            <Button type="button" variant="ghost" size="sm" onClick={onCopyCode} aria-label="Copiar codigo">
+        <div className="min-w-0 self-center">
+          <p className="font-mono text-[11px] uppercase text-muted">Código patrimonial</p>
+          <div className="mt-2 flex min-w-0 items-center gap-2">
+            <h2 className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[clamp(1rem,2.2vw,1.75rem)] font-semibold uppercase leading-tight text-graphite" title={item.asset.code}>
+              {item.asset.code}
+            </h2>
+            <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={onCopyCode} aria-label="Copiar código">
               <Copy className="h-4 w-4" />
             </Button>
           </div>
           <p className="mt-4 font-mono text-[11px] uppercase text-muted">Nome do bem</p>
-          <h1 className="mt-1 text-2xl font-semibold text-graphite">{item.asset.name}</h1>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <h1 className="mt-1 break-words text-xl font-semibold text-graphite sm:text-2xl">{item.asset.name}</h1>
+          <div className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
             <InfoBlock label="Departamento" value={item.asset.department.name} />
-            <InfoBlock label="Numero de serie" value={item.asset.serialNumber || "Nao informado"} />
+            <InfoBlock label="Número de série" value={item.asset.serialNumber || "Não informado"} />
           </div>
         </div>
-        <div className="space-y-3">
+        <div className="col-span-2 space-y-3 min-[1800px]:col-span-1">
           <Field label="Status atual">
             <CustomSelect value={draft.situation} onChange={onSituationChange} options={mainSituations} disabled={readOnly} />
           </Field>
-          <InfoBlock label="Ultima conferencia registrada" value={item.checkedAt ? formatDateTime(item.checkedAt) : "Nao conferido"} />
+          <InfoBlock label="Última conferência registrada" value={item.checkedAt ? formatDateTime(item.checkedAt) : "Não conferido"} />
           <Button type="button" className="w-full" onClick={onSaveNext} disabled={readOnly || saving}>
             {saving ? "Salvando..." : "Salvar e proximo"}
             <ArrowRight className="h-4 w-4" />
@@ -729,7 +731,7 @@ function InventoryV2Footer({
 }) {
   return (
     <section className="mt-4 rounded-md border border-line bg-white/90 p-4 shadow-glass lg:sticky lg:bottom-3 lg:z-10">
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto_auto_260px] xl:items-end">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(190px,260px)] lg:items-end xl:grid-cols-[minmax(0,1fr)_auto_260px]">
         <Field label="Observacoes sobre este bem (opcional)">
           <div className="grid grid-cols-[minmax(0,1fr)_44px] gap-2">
             <Textarea
@@ -745,11 +747,11 @@ function InventoryV2Footer({
             </Button>
           </div>
         </Field>
-        <Button type="button" variant="secondary" className="h-14 min-w-[180px]" onClick={onPrevious}>
+        <Button type="button" variant="secondary" className="h-14 w-full" onClick={onPrevious}>
           <ArrowLeft className="h-4 w-4" />
           Anterior
         </Button>
-        <Button type="button" className="h-14 min-w-[260px]" onClick={onSaveNext} disabled={readOnly || saving}>
+        <Button type="button" className="h-14 w-full" onClick={onSaveNext} disabled={readOnly || saving}>
           {saving ? "Salvando..." : "Salvar e proximo"}
           <ArrowRight className="h-4 w-4" />
         </Button>

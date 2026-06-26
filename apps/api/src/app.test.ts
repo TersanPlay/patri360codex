@@ -420,6 +420,12 @@ describe("Patrimonio360 API", () => {
       ]
     });
     expect(savedSettings.status).toBe(200);
+    expect(savedSettings.body.meta.changedCount).toBeGreaterThan(0);
+
+    const invalidSettings = await agent.put("/api/settings").send({
+      items: [{ section: "aparencia", key: "background", value: "branco" }]
+    });
+    expect(invalidSettings.status).toBe(400);
 
     const weakPassword = await agent.patch(`/api/users/${login.body.user.id}/password`).send({ password: "fraca123" });
     expect(weakPassword.status).toBe(400);
@@ -440,6 +446,21 @@ describe("Patrimonio360 API", () => {
     const departments = await agent.get("/api/departments");
     const asset = assets.body.data[0];
     const destination = departments.body.data.find((department: { id: string }) => department.id !== asset.departmentId);
+    const tenant = await prisma.tenant.findFirstOrThrow();
+    const usuarioPassword = "UsuarioSeguro!2026";
+    const usuario = await prisma.user.create({
+      data: {
+        tenantId: tenant.id,
+        name: "Usuario QA",
+        email: "usuario.qa@orgao.gov.br",
+        passwordHash: await bcrypt.hash(usuarioPassword, 12),
+        role: "USUARIO",
+        position: "Solicitante"
+      }
+    });
+    const usuarioAgent = request.agent(app);
+    const usuarioLogin = await usuarioAgent.post("/api/auth/login").send({ email: usuario.email, password: usuarioPassword });
+    expect(usuarioLogin.status).toBe(200);
 
     const category = await agent.post("/api/categories").send({
       name: "Informatica",
@@ -511,6 +532,43 @@ describe("Patrimonio360 API", () => {
     });
     expect(fourthAsset.status).toBe(201);
     expect(fourthAsset.body.data.code).toMatch(/^P360-CM-\d{4}-INF-000004$/);
+
+    const assetsByOfficialCategory = await agent.get(`/api/assets?categoryId=${category.body.data.id}`);
+    expect(assetsByOfficialCategory.status).toBe(200);
+    expect(assetsByOfficialCategory.body.data.some((item: { id: string }) => item.id === prefixedAsset.body.data.id)).toBe(true);
+    expect(assetsByOfficialCategory.body.data.some((item: { id: string }) => item.id === secondAsset.body.data.id)).toBe(false);
+
+    const assetsByLegacyCategory = await agent.get("/api/assets?category=Informatica");
+    expect(assetsByLegacyCategory.status).toBe(200);
+    expect(
+      assetsByLegacyCategory.body.data.some(
+        (item: { category: string; categoryId?: string | null; name: string }) =>
+          item.category === "Informatica" && !item.categoryId && item.name === "Notebook de validacao"
+      )
+    ).toBe(true);
+
+    const reportOptions = await agent.get("/api/reports/options");
+    expect(reportOptions.status).toBe(200);
+    expect(reportOptions.body.data.assetCategories.some((item: { id: string }) => item.id === category.body.data.id)).toBe(true);
+    expect(reportOptions.body.data.legacyCategories).toContain("Informatica");
+
+    const categoryReport = await agent.post("/api/reports/generate").send({
+      type: "assets",
+      format: "CSV",
+      filters: { categoryId: category.body.data.id }
+    });
+    expect(categoryReport.status).toBe(201);
+    expect(categoryReport.body.rows.some((row: { codigo: string }) => row.codigo === prefixedAsset.body.data.code)).toBe(true);
+    expect(categoryReport.body.rows.some((row: { codigo: string }) => row.codigo === secondAsset.body.data.code)).toBe(false);
+    expect(categoryReport.body.appliedFilters).toContainEqual({ label: "Categoria", value: "INF - INFORMATICA" });
+
+    const legacyCategoryReport = await agent.post("/api/reports/generate").send({
+      type: "assets",
+      format: "CSV",
+      filters: { category: "Informatica" }
+    });
+    expect(legacyCategoryReport.status).toBe(201);
+    expect(legacyCategoryReport.body.rows.some((row: { bem: string }) => row.bem === "Notebook de validacao")).toBe(true);
 
     const blockedCategoryCode = await agent.put(`/api/categories/${category.body.data.id}`).send({
       name: "Informatica atualizada",
@@ -604,9 +662,26 @@ describe("Patrimonio360 API", () => {
     });
     expect(invalidAssetDepartment.status).toBe(404);
 
-    const audit = await agent.get("/api/audit?action=UPDATE&entity=Setting");
+    const audit = await agent.get(`/api/audit?action=UPDATE&entity=Setting&userId=${login.body.user.id}&sensitive=true&page=1&pageSize=5`);
     expect(audit.status).toBe(200);
+    expect(audit.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect(audit.body.facets.actions).toContain("UPDATE");
     expect(audit.body.data.some((item: { entity: string }) => item.entity === "Setting")).toBe(true);
+    expect(audit.body.data.every((item: { sensitive: boolean }) => item.sensitive)).toBe(true);
+
+    const legacyAuditTake = await agent.get("/api/audit?take=3");
+    expect(legacyAuditTake.status).toBe(200);
+    expect(legacyAuditTake.body.data.length).toBeLessThanOrEqual(3);
+
+    const auditReport = await agent.post("/api/reports/generate").send({
+      type: "audit",
+      format: "CSV",
+      filters: { action: "UPDATE", entity: "Setting", userId: login.body.user.id, sensitive: "true" }
+    });
+    expect(auditReport.status).toBe(201);
+    expect(auditReport.body.columns.some((column: { key: string }) => column.key === "sensivel")).toBe(true);
+    expect(auditReport.body.rows.some((row: { entidade: string; sensivel: string }) => row.entidade === "Setting" && row.sensivel === "Sim")).toBe(true);
+    expect(auditReport.body.appliedFilters.some((item: { label: string; value: string }) => item.label === "Sensível" && item.value === "Somente sensíveis")).toBe(true);
 
     const transfer = await agent.post("/api/transfers").send({
       assetId: asset.id,
@@ -616,9 +691,45 @@ describe("Patrimonio360 API", () => {
     expect(transfer.status).toBe(201);
     expect(transfer.body.data.status).toBe("PENDENTE");
 
+    const filteredTransfer = await agent.get(`/api/transfers?status=PENDENTE&toDepartmentId=${destination.id}&search=aprovacao`);
+    expect(filteredTransfer.status).toBe(200);
+    expect(filteredTransfer.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect(filteredTransfer.body.data.some((item: { id: string }) => item.id === transfer.body.data.id)).toBe(true);
+
     const approval = await agent.post(`/api/transfers/${transfer.body.data.id}/approve`).send({ reviewNotes: "Aprovado no teste" });
     expect(approval.status).toBe(200);
     expect(approval.body.data.status).toBe("APROVADA");
+
+    const rejectApproved = await agent.post(`/api/transfers/${transfer.body.data.id}/reject`).send({ reviewNotes: "Rejeicao tardia" });
+    expect(rejectApproved.status).toBe(409);
+
+    const cancelApproved = await agent.post(`/api/transfers/${transfer.body.data.id}/cancel`).send({ reviewNotes: "Cancelamento tardio" });
+    expect(cancelApproved.status).toBe(409);
+
+    const sameDestination = await agent.post("/api/transfers").send({
+      assetId: asset.id,
+      toDepartmentId: destination.id,
+      reason: "Destino igual a origem"
+    });
+    expect(sameDestination.status).toBe(400);
+
+    const pendingBack = await agent.post("/api/transfers").send({
+      assetId: asset.id,
+      toDepartmentId: asset.departmentId,
+      reason: "Retorno administrativo"
+    });
+    expect(pendingBack.status).toBe(201);
+
+    const forbiddenCancel = await usuarioAgent.post(`/api/transfers/${pendingBack.body.data.id}/cancel`).send({ reviewNotes: "Tentativa de terceiro" });
+    expect(forbiddenCancel.status).toBe(403);
+
+    const allowedCancel = await agent.post(`/api/transfers/${pendingBack.body.data.id}/cancel`).send({ reviewNotes: "Cancelado pelo controle" });
+    expect(allowedCancel.status).toBe(200);
+    expect(allowedCancel.body.data.status).toBe("CANCELADA");
+
+    const receipt = await agent.get(`/api/transfers/${transfer.body.data.id}/receipt`);
+    expect(receipt.status).toBe(200);
+    expect(receipt.headers["content-type"]).toContain("application/pdf");
 
     const qr = await agent.post("/api/qr/batch").send({ assetIds: [asset.id], size: 180 });
     expect(qr.status).toBe(200);
@@ -629,9 +740,52 @@ describe("Patrimonio360 API", () => {
       type: "CORRETIVA",
       urgency: "ALTA",
       cost: 120,
+      dueDate: "2026-06-20",
+      technician: "Tecnico QA",
       description: "Teste automatizado de manutencao"
     });
     expect(maintenance.status).toBe(201);
+
+    const categoryMaintenance = await agent.post("/api/maintenance").send({
+      assetId: prefixedAsset.body.data.id,
+      type: "PREVENTIVA",
+      urgency: "BAIXA",
+      cost: 80,
+      dueDate: "2026-06-25",
+      technician: "Tecnico Categoria",
+      description: "Teste de manutencao por categoria oficial"
+    });
+    expect(categoryMaintenance.status).toBe(201);
+
+    const maintenanceCategoryReport = await agent.post("/api/reports/generate").send({
+      type: "maintenance",
+      format: "CSV",
+      filters: { categoryId: category.body.data.id }
+    });
+    expect(maintenanceCategoryReport.status).toBe(201);
+    expect(maintenanceCategoryReport.body.columns.some((column: { key: string }) => column.key === "categoria")).toBe(true);
+    expect(maintenanceCategoryReport.body.rows.some((row: { codigo: string }) => row.codigo === prefixedAsset.body.data.code)).toBe(true);
+    expect(maintenanceCategoryReport.body.rows.some((row: { codigo: string }) => row.codigo === asset.code)).toBe(false);
+
+    const filteredMaintenance = await agent.get(
+      `/api/maintenance?search=${asset.code}&assetId=${asset.id}&departmentId=${destination.id}&urgency=ALTA&technician=Tecnico&dateFrom=2026-06-01&dateTo=2026-06-30`
+    );
+    expect(filteredMaintenance.status).toBe(200);
+    expect(filteredMaintenance.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect(filteredMaintenance.body.data.some((item: { id: string }) => item.id === maintenance.body.data.id)).toBe(true);
+
+    const invalidClosed = await agent.put(`/api/maintenance/${maintenance.body.data.id}`).send({
+      assetId: asset.id,
+      type: "CORRETIVA",
+      urgency: "ALTA",
+      status: "CONCLUIDA",
+      cost: 120,
+      dueDate: "2026-06-20",
+      technician: "Tecnico QA",
+      description: "Teste automatizado de manutencao",
+      resolution: ""
+    });
+    expect(invalidClosed.status).toBe(400);
 
     const closed = await agent.put(`/api/maintenance/${maintenance.body.data.id}`).send({
       assetId: asset.id,
@@ -639,11 +793,28 @@ describe("Patrimonio360 API", () => {
       urgency: "ALTA",
       status: "CONCLUIDA",
       cost: 120,
+      dueDate: "2026-06-20",
+      technician: "Tecnico QA",
       description: "Teste automatizado de manutencao",
       resolution: "Concluida no teste"
     });
     expect(closed.status).toBe(200);
     expect(closed.body.data.status).toBe("CONCLUIDA");
+
+    const canceledMaintenance = await agent.put(`/api/maintenance/${categoryMaintenance.body.data.id}`).send({
+      assetId: prefixedAsset.body.data.id,
+      type: "PREVENTIVA",
+      urgency: "BAIXA",
+      status: "CANCELADA",
+      cost: 80,
+      dueDate: "2026-06-25",
+      technician: "Tecnico Categoria",
+      description: "Teste de manutencao por categoria oficial",
+      resolution: "Cancelada no teste"
+    });
+    expect(canceledMaintenance.status).toBe(200);
+    const assetAfterCanceledMaintenance = await prisma.asset.findUniqueOrThrow({ where: { id: prefixedAsset.body.data.id } });
+    expect(assetAfterCanceledMaintenance.status).toBe("ATIVO");
   });
 
   it("manages admin-only SQLite backups, download and retention", async () => {

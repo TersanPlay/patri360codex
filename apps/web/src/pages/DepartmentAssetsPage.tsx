@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Boxes, Plus, RotateCcw } from "lucide-react";
+import { ArrowLeft, Boxes, Plus } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { AssetTable } from "../components/app/AssetTable";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -31,8 +32,14 @@ export function DepartmentAssetsPage() {
     setLoading(true);
     const params = new URLSearchParams({ departmentId: id });
     Object.entries(filters).forEach(([key, value]) => {
+      if (key === "category") return;
       if (value) params.set(key, value);
     });
+    if (filters.category.startsWith("legacy:")) {
+      params.set("category", filters.category.replace(/^legacy:/, ""));
+    } else if (filters.category) {
+      params.set("categoryId", filters.category);
+    }
     const [departmentResponse, assetsResponse] = await Promise.all([
       api<{ data: Department; stats: Department["stats"] }>(`/api/departments/${id}`),
       api<{ data: Asset[] }>(`/api/assets?${params}`)
@@ -54,9 +61,17 @@ export function DepartmentAssetsPage() {
   const update = (key: keyof typeof emptyFilters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
   const categoryOptions = useMemo(() => {
     const options = new Map<string, { label: string; value: string }>();
-    categories.forEach((category) => options.set(category.name, { label: `${category.code} - ${category.name}`, value: category.name }));
+    categories.forEach((category) => options.set(category.id, { label: `${category.code} - ${category.name}`, value: category.id }));
     assets.forEach((asset) => {
-      if (asset.category && !options.has(asset.category)) options.set(asset.category, { label: asset.category, value: asset.category });
+      if (asset.categoryRef && !options.has(asset.categoryRef.id)) {
+        options.set(asset.categoryRef.id, {
+          label: `${asset.categoryRef.active ? "" : "Inativa - "}${asset.categoryRef.code} - ${asset.categoryRef.name}`,
+          value: asset.categoryRef.id
+        });
+      }
+      if (!asset.categoryId && asset.category && !options.has(`legacy:${asset.category}`)) {
+        options.set(`legacy:${asset.category}`, { label: `Legado - ${asset.category}`, value: `legacy:${asset.category}` });
+      }
     });
     return Array.from(options.values()).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [assets, categories]);
@@ -114,12 +129,11 @@ export function DepartmentAssetsPage() {
         </div>
       </Panel>
 
-      <Panel className="mb-4 p-5">
-        <div className="grid gap-3 lg:grid-cols-[1fr_180px_180px_170px_auto]">
+      <FilterPanel title="Filtros do departamento" count={`${assets.length} bens`} onClear={() => setFilters(emptyFilters)}>
           <Field label="Busca">
             <Input value={filters.search} onChange={(event) => update("search", event.target.value)} placeholder="código, nome, série..." />
           </Field>
-          <Field label="Status">
+          <Field label="Status" className="min-w-0 xl:col-span-2">
             <CustomSelect
               value={filters.status}
               onChange={(value) => update("status", value)}
@@ -132,14 +146,14 @@ export function DepartmentAssetsPage() {
               ]}
             />
           </Field>
-          <Field label="Categoria">
+          <Field label="Categoria" className="min-w-0 xl:col-span-3">
             <CustomSelect
               value={filters.category}
               onChange={(value) => update("category", value)}
               options={[{ label: "Todas", value: "" }, ...categoryOptions]}
             />
           </Field>
-          <Field label="Anexos">
+          <Field label="Anexos" className="min-w-0 xl:col-span-2">
             <CustomSelect
               value={filters.hasFiles}
               onChange={(value) => update("hasFiles", value)}
@@ -150,14 +164,7 @@ export function DepartmentAssetsPage() {
               ]}
             />
           </Field>
-          <div className="flex items-end">
-            <Button type="button" variant="secondary" className="w-full" onClick={() => setFilters(emptyFilters)}>
-              <RotateCcw className="h-4 w-4" />
-              Limpar
-            </Button>
-          </div>
-        </div>
-      </Panel>
+      </FilterPanel>
       <AssetTable assets={assets} />
     </>
   );

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, FileDown, FileSpreadsheet, FileText, FilterX, Search } from "lucide-react";
+import { CalendarDays, FileDown, FileSpreadsheet, FileText, Search } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { useSettings } from "../context/SettingsContext";
@@ -78,6 +79,8 @@ const urgencyOptions = [
 const emptyOptions: ReportOptions = {
   departments: [],
   categories: [],
+  assetCategories: [],
+  legacyCategories: [],
   auditActions: [],
   auditEntities: []
 };
@@ -94,6 +97,15 @@ const initialFilters: ReportFilters = {
   entity: "all",
   dateFrom: "",
   dateTo: ""
+};
+
+const filtersByType: Record<string, Set<string>> = {
+  assets: new Set(["search", "departmentId", "status", "category", "conservation", "hasFiles", "dateFrom", "dateTo"]),
+  departments: new Set(["search", "status", "dateFrom", "dateTo"]),
+  maintenance: new Set(["search", "departmentId", "status", "category", "urgency", "dateFrom", "dateTo"]),
+  inventory: new Set(["search", "departmentId", "status", "dateFrom", "dateTo"]),
+  transfers: new Set(["search", "departmentId", "status", "dateFrom", "dateTo"]),
+  audit: new Set(["search", "action", "entity", "dateFrom", "dateTo"])
 };
 
 export function ReportsPage() {
@@ -128,10 +140,40 @@ export function ReportsPage() {
 
   const typeLabel = reportTypes.find((item) => item.value === type)?.label ?? "Relatório";
   const cleanFilters = useMemo(() => {
-    return Object.fromEntries(
-      Object.entries(filters).filter(([, value]) => value && value !== "all")
-    );
-  }, [filters]);
+    const result: ReportFilters = {};
+    const allowedFilters = filtersByType[type] ?? filtersByType.assets;
+    Object.entries(filters).forEach(([key, value]) => {
+      if (!allowedFilters.has(key)) return;
+      if (!value || value === "all") return;
+      if (key === "category") {
+        if (value.startsWith("legacy:")) {
+          result.category = value.replace(/^legacy:/, "");
+        } else {
+          result.categoryId = value;
+        }
+        return;
+      }
+      result[key] = value;
+    });
+    return result;
+  }, [filters, type]);
+  const categoryOptions = useMemo(() => {
+    const categoryMap = new Map<string, { label: string; value: string }>();
+    (options.assetCategories ?? []).forEach((category) => {
+      categoryMap.set(category.id, {
+        label: `${category.active ? "" : "Inativa - "}${category.code} - ${category.name}`,
+        value: category.id
+      });
+    });
+
+    const realCategoryNames = new Set((options.assetCategories ?? []).map((category) => category.name));
+    const legacyCategories = options.legacyCategories?.length ? options.legacyCategories : options.categories.filter((category) => !realCategoryNames.has(category));
+    legacyCategories.forEach((category) => {
+      categoryMap.set(`legacy:${category}`, { label: `Legado - ${category}`, value: `legacy:${category}` });
+    });
+
+    return Array.from(categoryMap.values()).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [options]);
 
   const generate = async () => {
     setLoading(true);
@@ -172,8 +214,9 @@ export function ReportsPage() {
     <>
       <SectionHeader title="Sistema de Relatórios Avançado" eyebrow="PDF, Excel real e CSV" />
       <div className="grid gap-4 xl:grid-cols-[430px_1fr]">
-        <Panel className="p-5">
-          <div className="space-y-4">
+        <div className="space-y-4">
+          <Panel className="p-5">
+            <div className="space-y-4">
             <div className="rounded-md border border-civic/15 bg-white/75 p-3">
               <p className="font-mono text-[11px] uppercase text-civic">Gerador operacional</p>
               <h2 className="mt-1 text-lg font-semibold text-graphite">{typeLabel}</h2>
@@ -188,17 +231,16 @@ export function ReportsPage() {
             <Field label="Formato">
               <CustomSelect value={format} onChange={setFormat} options={formatOptions} />
             </Field>
+            </div>
+          </Panel>
 
-            <div className="grid gap-3 rounded-md border border-line bg-paper/80 p-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-mono text-[11px] uppercase text-muted">Filtros avançados</p>
-                <Button variant="ghost" size="sm" onClick={resetFilters}>
-                  <FilterX className="h-4 w-4" />
-                  Limpar
-                </Button>
-              </div>
-
-              <Field label="Busca geral">
+          <FilterPanel
+            title="Filtros avançados"
+            description="Aplicados ao preview, ao download e ao histórico gerado."
+            count={`${Object.keys(cleanFilters).length} ativos`}
+            onClear={resetFilters}
+          >
+              <Field label="Busca geral" className="min-w-0 sm:col-span-2 xl:col-span-4">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
                   <Input
@@ -210,7 +252,7 @@ export function ReportsPage() {
                 </div>
               </Field>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
                 <Field label="Data inicial">
                   <div className="relative">
                     <CalendarDays className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
@@ -223,7 +265,7 @@ export function ReportsPage() {
               </div>
 
               {usesDepartment(type) ? (
-                <Field label="Departamento">
+                <Field label="Departamento" className="min-w-0 sm:col-span-2 xl:col-span-4">
                   <CustomSelect
                     value={filters.departmentId}
                     onChange={(value) => updateFilter("departmentId", value)}
@@ -236,7 +278,7 @@ export function ReportsPage() {
               ) : null}
 
               {statusOptions[type] ? (
-                <Field label="Status">
+                <Field label="Status" className="min-w-0 sm:col-span-2 xl:col-span-4">
                   <CustomSelect
                     value={filters.status}
                     onChange={(value) => updateFilter("status", value)}
@@ -246,20 +288,20 @@ export function ReportsPage() {
               ) : null}
 
               {type === "assets" || type === "maintenance" ? (
-                <Field label="Categoria">
+                <Field label="Categoria" className="min-w-0 sm:col-span-2 xl:col-span-4">
                   <CustomSelect
                     value={filters.category}
                     onChange={(value) => updateFilter("category", value)}
                     options={[
                       { label: "Todas as categorias", value: "all" },
-                      ...options.categories.map((category) => ({ label: category, value: category }))
+                      ...categoryOptions
                     ]}
                   />
                 </Field>
               ) : null}
 
               {type === "assets" ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
                   <Field label="Conservação">
                     <CustomSelect
                       value={filters.conservation}
@@ -282,7 +324,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "maintenance" ? (
-                <Field label="Urgência">
+                <Field label="Urgência" className="min-w-0 sm:col-span-2 xl:col-span-4">
                   <CustomSelect
                     value={filters.urgency}
                     onChange={(value) => updateFilter("urgency", value)}
@@ -292,7 +334,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "audit" ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
                   <Field label="Ação">
                     <CustomSelect
                       value={filters.action}
@@ -309,17 +351,16 @@ export function ReportsPage() {
                   </Field>
                 </div>
               ) : null}
-            </div>
+          </FilterPanel>
 
-            {message ? <p className="rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
-            {error ? <p className="rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger">{error}</p> : null}
+          {message ? <p className="rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
+          {error ? <p className="rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger">{error}</p> : null}
 
-            <Button className="w-full" onClick={generate} disabled={loading}>
-              {format === "XLSX" ? <FileSpreadsheet className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-              {loading ? "Gerando..." : "Gerar relatório"}
-            </Button>
-          </div>
-        </Panel>
+          <Button className="w-full" onClick={generate} disabled={loading}>
+            {format === "XLSX" ? <FileSpreadsheet className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+            {loading ? "Gerando..." : "Gerar relatório"}
+          </Button>
+        </div>
 
         <div className="space-y-4">
           <Panel className="p-5">

@@ -76,6 +76,23 @@ Cada departamento pode ter apenas um inventario ativo (`EM_ANDAMENTO` ou legado 
 
 Acoes importantes chamam `auditLog`, incluindo login/logout, contato publico, criacao/edicao/baixa de bens, upload, inventario, manutencao, transferencias, configuracoes e relatorios.
 
+`GET /api/audit` aceita filtros server-side:
+
+- `search`: busca por acao, entidade, registro, usuario ou metadados.
+- `action`: filtra por acao.
+- `entity`: filtra por entidade.
+- `userId`: filtra por usuario.
+- `dateFrom` e `dateTo`: periodo do evento.
+- `sensitive`: `true` para eventos sensiveis ou `false` para eventos nao sensiveis.
+- `page` e `pageSize`: paginacao, com padrao de 25 e maximo de 100.
+- `take`: compatibilidade antiga para listar os ultimos eventos.
+
+A resposta usa `{ data, meta, facets }`. `facets` retorna acoes, entidades e usuarios disponiveis para montar filtros no frontend.
+
+Eventos sensiveis incluem login/logout, senha, MFA, backup, restore, categorias, baixa/exclusao logica, transferencia, manutencao, inventario e configuracoes.
+
+Relatorios de auditoria usam `POST /api/reports/generate` com `type: "audit"` e aceitam os mesmos filtros, incluindo `userId` e `sensitive`.
+
 Backups registram eventos `BACKUP_CREATE`, `BACKUP_AUTOMATIC_CREATE`, `BACKUP_RESTORE`, `BACKUP_DELETE` e `BACKUP_RETENTION_PURGE`.
 
 Categorias e codigos patrimoniais registram `CATEGORY_CREATE`, `CATEGORY_UPDATE`, `CATEGORY_DISABLE` e `ASSET_CODE_GENERATE`.

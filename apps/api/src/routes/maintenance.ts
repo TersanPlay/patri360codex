@@ -10,6 +10,11 @@ import { auditLog } from "../services/audit.js";
 
 export const maintenanceRouter = Router();
 
+const maintenanceStatuses = ["ABERTA", "EM_ANDAMENTO", "AGUARDANDO_PECA", "CONCLUIDA", "CANCELADA"] as const;
+const maintenanceTypes = ["PREVENTIVA", "CORRETIVA", "PREDITIVA", "CALIBRACAO"] as const;
+const maintenanceUrgencies = ["BAIXA", "MEDIA", "ALTA", "CRITICA"] as const;
+const terminalMaintenanceStatuses = new Set(["CONCLUIDA", "CANCELADA"]);
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, _file, callback) => {
@@ -27,21 +32,109 @@ const upload = multer({
 
 maintenanceRouter.use(requireAuth);
 
+function isAllowed(value: unknown, allowed: readonly string[]) {
+  return typeof value === "string" && allowed.includes(value);
+}
+
+function parseOptionalDate(value: unknown) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") return "INVALID";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? "INVALID" : date;
+}
+
+function parseDateBoundary(value: string | undefined, endOfDay = false) {
+  if (!value) return null;
+  const date = new Date(`${value}T${endOfDay ? "23:59:59" : "00:00:00"}`);
+  return Number.isNaN(date.getTime()) ? "INVALID" : date;
+}
+
+function parseCost(value: unknown) {
+  const normalized = value ?? 0;
+  if (normalized === "") return null;
+  const cost = Number(normalized);
+  return Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
+function parsePagination(query: Record<string, string | undefined>) {
+  const rawPage = Number(query.page ?? 1);
+  const rawPageSize = Number(query.pageSize ?? 10);
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const pageSize = Number.isInteger(rawPageSize) && rawPageSize > 0 ? Math.min(rawPageSize, 100) : 10;
+  return { page, pageSize, skip: (page - 1) * pageSize };
+}
+
+async function syncAssetMaintenanceStatus(assetId: string) {
+  const activeCount = await prisma.maintenance.count({
+    where: { assetId, status: { notIn: Array.from(terminalMaintenanceStatuses) } }
+  });
+  await prisma.asset.update({
+    where: { id: assetId },
+    data: { status: activeCount > 0 ? "MANUTENCAO" : "ATIVO" }
+  });
+}
+
 maintenanceRouter.get(
   "/",
   asyncHandler(async (req, res) => {
-    const { status, urgency } = req.query as Record<string, string | undefined>;
-    const data = await prisma.maintenance.findMany({
-      where: {
-        asset: { tenantId: req.user!.tenantId },
-        ...(status ? { status } : {}),
-        ...(urgency ? { urgency } : {})
-      },
-      include: { asset: { include: { department: true } }, files: true },
-      orderBy: [{ urgency: "asc" }, { createdAt: "desc" }]
-    });
+    const { status, urgency, search, departmentId, dateFrom, dateTo, technician, assetId } = req.query as Record<string, string | undefined>;
+    const from = parseDateBoundary(dateFrom);
+    const to = parseDateBoundary(dateTo, true);
+    if (from === "INVALID" || to === "INVALID") {
+      res.status(400).json({ error: "Periodo de prazo invalido." });
+      return;
+    }
+    if (status && !isAllowed(status, maintenanceStatuses)) {
+      res.status(400).json({ error: "Status de manutencao invalido." });
+      return;
+    }
+    if (urgency && !isAllowed(urgency, maintenanceUrgencies)) {
+      res.status(400).json({ error: "Urgencia de manutencao invalida." });
+      return;
+    }
 
-    res.json({ data });
+    const { page, pageSize, skip } = parsePagination(req.query as Record<string, string | undefined>);
+    const assetWhere = {
+      tenantId: req.user!.tenantId,
+      ...(assetId ? { id: assetId } : {}),
+      ...(departmentId ? { departmentId } : {}),
+      ...(search
+        ? {
+            OR: [
+              { code: { contains: search } },
+              { name: { contains: search } },
+              { serialNumber: { contains: search } },
+              { department: { name: { contains: search } } }
+            ]
+          }
+        : {})
+    };
+    const where = {
+      asset: assetWhere,
+      ...(status ? { status } : {}),
+      ...(urgency ? { urgency } : {}),
+      ...(technician ? { technician: { contains: technician } } : {}),
+      ...(from || to
+        ? {
+            dueDate: {
+              ...(from ? { gte: from } : {}),
+              ...(to ? { lte: to } : {})
+            }
+          }
+        : {})
+    };
+    const [total, data] = await prisma.$transaction([
+      prisma.maintenance.count({ where }),
+      prisma.maintenance.findMany({
+        where,
+        include: { asset: { include: { department: true } }, files: true },
+        orderBy: [{ urgency: "asc" }, { dueDate: "asc" }, { createdAt: "desc" }],
+        skip,
+        take: pageSize
+      })
+    ]);
+
+    res.json({ data, meta: { page, pageSize, total, pageCount: Math.max(1, Math.ceil(total / pageSize)) } });
   })
 );
 
@@ -49,6 +142,38 @@ maintenanceRouter.post(
   "/",
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
+    const status = req.body.status ?? "ABERTA";
+    const cost = parseCost(req.body.cost);
+    const dueDate = parseOptionalDate(req.body.dueDate);
+    if (!isAllowed(req.body.type, maintenanceTypes)) {
+      res.status(400).json({ error: "Tipo de manutencao invalido." });
+      return;
+    }
+    if (!isAllowed(req.body.urgency, maintenanceUrgencies)) {
+      res.status(400).json({ error: "Urgencia de manutencao invalida." });
+      return;
+    }
+    if (!isAllowed(status, maintenanceStatuses)) {
+      res.status(400).json({ error: "Status de manutencao invalido." });
+      return;
+    }
+    if (cost === null) {
+      res.status(400).json({ error: "Custo da manutencao invalido." });
+      return;
+    }
+    if (dueDate === "INVALID") {
+      res.status(400).json({ error: "Prazo da manutencao invalido." });
+      return;
+    }
+    if (!String(req.body.description ?? "").trim()) {
+      res.status(400).json({ error: "Descricao da manutencao e obrigatoria." });
+      return;
+    }
+    if (terminalMaintenanceStatuses.has(status) && !String(req.body.resolution ?? "").trim()) {
+      res.status(400).json({ error: "Resolucao tecnica e obrigatoria para concluir ou cancelar manutencao." });
+      return;
+    }
+
     const asset = await prisma.asset.findFirst({ where: { id: req.body.assetId, tenantId: req.user!.tenantId } });
     if (!asset) {
       res.status(404).json({ error: "Bem nao encontrado." });
@@ -60,17 +185,19 @@ maintenanceRouter.post(
         assetId: asset.id,
         type: req.body.type,
         urgency: req.body.urgency,
-        status: req.body.status ?? "ABERTA",
-        cost: Number(req.body.cost ?? 0),
-        dueDate: req.body.dueDate ? new Date(req.body.dueDate) : undefined,
-        technician: req.body.technician,
-        description: req.body.description,
-        resolution: req.body.resolution
+        status,
+        cost,
+        dueDate: dueDate ? dueDate : undefined,
+        technician: req.body.technician ? String(req.body.technician).trim() : null,
+        description: String(req.body.description).trim(),
+        resolution: req.body.resolution ? String(req.body.resolution).trim() : null,
+        completedAt: terminalMaintenanceStatuses.has(status) ? new Date() : null,
+        completedById: terminalMaintenanceStatuses.has(status) ? req.user!.id : null
       },
       include: { asset: { include: { department: true } }, files: true }
     });
 
-    await prisma.asset.update({ where: { id: asset.id }, data: { status: "MANUTENCAO" } });
+    await syncAssetMaintenanceStatus(asset.id);
 
     await auditLog({
       tenantId: req.user!.tenantId,
@@ -97,6 +224,37 @@ maintenanceRouter.put(
       res.status(404).json({ error: "Manutencao nao encontrada." });
       return;
     }
+    const status = req.body.status ?? current.status;
+    const cost = parseCost(req.body.cost);
+    const dueDate = parseOptionalDate(req.body.dueDate);
+    if (!isAllowed(req.body.type, maintenanceTypes)) {
+      res.status(400).json({ error: "Tipo de manutencao invalido." });
+      return;
+    }
+    if (!isAllowed(req.body.urgency, maintenanceUrgencies)) {
+      res.status(400).json({ error: "Urgencia de manutencao invalida." });
+      return;
+    }
+    if (!isAllowed(status, maintenanceStatuses)) {
+      res.status(400).json({ error: "Status de manutencao invalido." });
+      return;
+    }
+    if (cost === null) {
+      res.status(400).json({ error: "Custo da manutencao invalido." });
+      return;
+    }
+    if (dueDate === "INVALID") {
+      res.status(400).json({ error: "Prazo da manutencao invalido." });
+      return;
+    }
+    if (!String(req.body.description ?? "").trim()) {
+      res.status(400).json({ error: "Descricao da manutencao e obrigatoria." });
+      return;
+    }
+    if (terminalMaintenanceStatuses.has(status) && !String(req.body.resolution ?? "").trim()) {
+      res.status(400).json({ error: "Resolucao tecnica e obrigatoria para concluir ou cancelar manutencao." });
+      return;
+    }
     if (req.body.assetId) {
       const targetAsset = await prisma.asset.findFirst({ where: { id: req.body.assetId, tenantId: req.user!.tenantId } });
       if (!targetAsset) {
@@ -111,36 +269,21 @@ maintenanceRouter.put(
         assetId: req.body.assetId ?? current.assetId,
         type: req.body.type,
         urgency: req.body.urgency,
-        status: req.body.status,
-        cost: Number(req.body.cost ?? 0),
-        dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
-        technician: req.body.technician,
-        description: req.body.description,
-        resolution: req.body.resolution,
-        completedAt: req.body.status === "CONCLUIDA" ? new Date() : null,
-        completedById: req.body.status === "CONCLUIDA" ? req.user!.id : null
+        status,
+        cost,
+        dueDate: dueDate ? dueDate : null,
+        technician: req.body.technician ? String(req.body.technician).trim() : null,
+        description: String(req.body.description).trim(),
+        resolution: req.body.resolution ? String(req.body.resolution).trim() : null,
+        completedAt: terminalMaintenanceStatuses.has(status) ? new Date() : null,
+        completedById: terminalMaintenanceStatuses.has(status) ? req.user!.id : null
       },
       include: { asset: { include: { department: true } }, files: true }
     });
 
-    if (data.status === "CONCLUIDA") {
-      const openCount = await prisma.maintenance.count({
-        where: { assetId: data.assetId, status: { not: "CONCLUIDA" } }
-      });
-      if (openCount === 0) {
-        await prisma.asset.update({ where: { id: data.assetId }, data: { status: "ATIVO" } });
-      }
-    } else {
-      await prisma.asset.update({ where: { id: data.assetId }, data: { status: "MANUTENCAO" } });
-    }
-
+    await syncAssetMaintenanceStatus(data.assetId);
     if (current.assetId !== data.assetId) {
-      const oldOpenCount = await prisma.maintenance.count({
-        where: { assetId: current.assetId, status: { not: "CONCLUIDA" } }
-      });
-      if (oldOpenCount === 0) {
-        await prisma.asset.update({ where: { id: current.assetId }, data: { status: "ATIVO" } });
-      }
+      await syncAssetMaintenanceStatus(current.assetId);
     }
 
     await auditLog({

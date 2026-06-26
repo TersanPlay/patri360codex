@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RotateCcw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AssetTable } from "../components/app/AssetTable";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -100,9 +101,14 @@ export function AssetsPage() {
       setLoading(true);
       const params = new URLSearchParams();
       Object.entries(filters).forEach(([key, value]) => {
-        if (key === "valueRange") return;
+        if (key === "valueRange" || key === "category") return;
         if (value) params.set(key, value);
       });
+      if (filters.category.startsWith("legacy:")) {
+        params.set("category", filters.category.replace(/^legacy:/, ""));
+      } else if (filters.category) {
+        params.set("categoryId", filters.category);
+      }
       if (parsedValueRange.valueMin) params.set("valueMin", parsedValueRange.valueMin);
       if (parsedValueRange.valueMax) params.set("valueMax", parsedValueRange.valueMax);
       const response = await api<{ data: Asset[] }>(`/api/assets?${params}`);
@@ -118,9 +124,17 @@ export function AssetsPage() {
   );
   const categoryOptions = useMemo(() => {
     const options = new Map<string, { label: string; value: string }>();
-    categories.forEach((category) => options.set(category.name, { label: `${category.code} - ${category.name}`, value: category.name }));
+    categories.forEach((category) => options.set(category.id, { label: `${category.code} - ${category.name}`, value: category.id }));
     assets.forEach((asset) => {
-      if (asset.category && !options.has(asset.category)) options.set(asset.category, { label: asset.category, value: asset.category });
+      if (asset.categoryRef && !options.has(asset.categoryRef.id)) {
+        options.set(asset.categoryRef.id, {
+          label: `${asset.categoryRef.active ? "" : "Inativa - "}${asset.categoryRef.code} - ${asset.categoryRef.name}`,
+          value: asset.categoryRef.id
+        });
+      }
+      if (!asset.categoryId && asset.category && !options.has(`legacy:${asset.category}`)) {
+        options.set(`legacy:${asset.category}`, { label: `Legado - ${asset.category}`, value: `legacy:${asset.category}` });
+      }
     });
     return Array.from(options.values()).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [assets, categories]);
@@ -146,8 +160,12 @@ export function AssetsPage() {
           </div>
         }
       />
-      <Panel className="relative z-20 mb-4 overflow-visible p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-12">
+      <FilterPanel
+        title="Filtros de bens"
+        description="Combine busca, categoria real, status, conservação, datas e anexos."
+        count={`${assets.length} bens`}
+        onClear={() => setFilters(emptyFilters)}
+      >
           <Field label="Busca" className="min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-4">
             <Input value={filters.search} onChange={(event) => update("search", event.target.value)} placeholder="código, nome, série..." />
           </Field>
@@ -187,17 +205,12 @@ export function AssetsPage() {
               ]}
             />
           </Field>
-          <div className="flex min-w-0 items-end sm:col-span-2 lg:col-span-1 xl:col-span-2">
-            <Button type="button" variant="secondary" className="w-full" onClick={() => setFilters(emptyFilters)}>
-              <RotateCcw className="h-4 w-4" />
-              Limpar
-            </Button>
-          </div>
-        </div>
         {parsedValueRange.error ? (
-          <p className="mt-3 rounded-md border border-danger/20 bg-danger/5 px-3 py-2 font-mono text-xs text-danger">{parsedValueRange.error}</p>
+          <div className="sm:col-span-2 xl:col-span-4">
+            <p className="rounded-md border border-danger/20 bg-danger/5 px-3 py-2 font-mono text-xs text-danger">{parsedValueRange.error}</p>
+          </div>
         ) : null}
-      </Panel>
+      </FilterPanel>
       {loading ? (
         <Panel className="p-6">
           <Skeleton lines={6} />

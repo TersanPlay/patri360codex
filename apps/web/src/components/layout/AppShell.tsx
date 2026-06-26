@@ -36,25 +36,25 @@ const navItems = [
   { to: "/app/bens", label: "Bens", icon: Boxes },
   { to: "/app/categorias", label: "Categorias", icon: Tags },
   { to: "/app/qrcodes", label: "QR Codes", icon: QrCode },
-  { to: "/app/transferencias", label: "Transferencias", icon: Shuffle },
-  { to: "/app/manutencoes", label: "Manutencoes", icon: Stethoscope },
-  { to: "/app/inventarios", label: "Inventarios", icon: ShieldCheck },
-  { to: "/app/inventarios2", label: "Inventarios 2", icon: ShieldCheck },
-  { to: "/app/relatorios", label: "Relatorios", icon: FileBarChart },
+  { to: "/app/transferencias", label: "Transferências", icon: Shuffle },
+  { to: "/app/manutencoes", label: "Manutenções", icon: Stethoscope },
+  { to: "/app/inventarios", label: "Inventários", icon: ShieldCheck },
+  { to: "/app/inventarios2", label: "Inventários 2", icon: ShieldCheck },
+  { to: "/app/relatorios", label: "Relatórios", icon: FileBarChart },
   { to: "/app/auditoria", label: "Auditoria", icon: History },
-  { to: "/app/usuarios", label: "Usuarios", icon: Shield },
+  { to: "/app/usuarios", label: "Usuários", icon: Shield },
   { to: "/app/backups", label: "Backups", icon: DatabaseBackup, adminOnly: true },
-  { to: "/app/configuracoes", label: "Configuracoes", icon: Settings }
+  { to: "/app/configuracoes", label: "Configurações", icon: Settings }
 ];
 
 const roleLabels = {
   ADMIN: "Administrador",
   GESTOR: "Gestor",
-  USUARIO: "Usuario"
+  USUARIO: "Usuário"
 };
 
 function userInitials(name?: string | null) {
-  const parts = (name ?? "Usuario").trim().split(/\s+/).filter(Boolean);
+  const parts = (name ?? "Usuário").trim().split(/\s+/).filter(Boolean);
   const first = parts[0]?.[0] ?? "U";
   const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
   return `${first}${last}`.toUpperCase();
@@ -70,8 +70,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const organizationName = getSetting("perfil", "orgao", "Patrimônio360");
-  const managementUnit = getSetting("perfil", "unidadeGestora", "controle publico");
-  const roleLabel = user?.role ? roleLabels[user.role] : "Usuario";
+  const managementUnit = getSetting("perfil", "unidadeGestora", "controle público");
+  const roleLabel = user?.role ? roleLabels[user.role] : "Usuário";
   const [notificationCount, setNotificationCount] = useState(0);
   const pushEnabled = getSetting("notificacoes", "push", "ativo") === "ativo";
   const maintenanceAlerts = getSetting("notificacoes", "alertaManutencao", "ativo") === "ativo";
@@ -222,7 +222,7 @@ export function AppShell() {
                     }
                   }}
                   className="w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted"
-                  placeholder="buscar bem, codigo, departamento..."
+                  placeholder="buscar bem, código, departamento..."
                 />
                 {results.length > 0 ? (
                   <div className="absolute left-0 right-0 top-12 z-50 rounded-md border border-line bg-white/95 p-2 shadow-glass backdrop-blur-xl">
@@ -251,7 +251,7 @@ export function AppShell() {
                 <button
                   type="button"
                   className="relative flex h-9 w-9 items-center justify-center rounded-md border border-line bg-white/80 text-muted transition hover:border-civic hover:text-civic focus:outline-none focus:ring-2 focus:ring-[#0f766e]/15"
-                  aria-label="Notificacoes"
+                  aria-label="Notificações"
                 >
                   <Bell className="h-4 w-4" />
                   {notificationCount > 0 ? (
@@ -280,7 +280,7 @@ export function AppShell() {
                     {userInitials(user?.name)}
                   </span>
                   <span className="hidden min-w-0 xl:block">
-                    <span className="block max-w-32 truncate text-sm font-semibold leading-4 text-graphite">{user?.name ?? "Usuario"}</span>
+                    <span className="block max-w-32 truncate text-sm font-semibold leading-4 text-graphite">{user?.name ?? "Usuário"}</span>
                     <span className="block font-mono text-[10px] uppercase text-muted">{roleLabel}</span>
                   </span>
                   <ChevronDown className={clsx("h-4 w-4 text-muted transition", userMenuOpen && "rotate-180 text-civic")} />
@@ -291,7 +291,7 @@ export function AppShell() {
                     className="absolute right-0 top-12 z-50 w-56 rounded-md border border-line bg-[#fdfdfd] p-2 shadow-glass"
                   >
                     <div className="mb-2 rounded-md border border-line bg-white px-3 py-2">
-                      <p className="truncate text-sm font-semibold text-graphite">{user?.name ?? "Usuario"}</p>
+                      <p className="truncate text-sm font-semibold text-graphite">{user?.name ?? "Usuário"}</p>
                       <p className="truncate font-mono text-[11px] text-muted">{user?.email}</p>
                     </div>
                     <Link
@@ -300,7 +300,7 @@ export function AppShell() {
                       onClick={() => setUserMenuOpen(false)}
                       className="block rounded-md px-3 py-2 font-mono text-[11px] uppercase text-muted transition hover:bg-[#eef7f4] hover:text-graphite"
                     >
-                      Perfil e configuracoes
+                      Perfil e configurações
                     </Link>
                     <button
                       type="button"

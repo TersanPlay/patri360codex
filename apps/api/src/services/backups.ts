@@ -88,8 +88,9 @@ async function reconcileBackupFileMetadata(tenantId: string) {
     await prisma.backup.update({
       where: { id: backup.id },
       data: {
-        status: isStaleProcessing ? "SUCESSO" : backup.status,
+        status: isStaleProcessing ? (fileStat.size > 0 ? "SUCESSO" : "ERRO") : backup.status,
         size: fileStat.size,
+        notes: isStaleProcessing && fileStat.size <= 0 ? "Backup processando expirou com arquivo vazio." : backup.notes,
         completedAt: backup.completedAt ?? (isStaleProcessing ? backup.createdAt : undefined)
       }
     });
@@ -196,6 +197,9 @@ export async function createBackup(input: {
     await checkpointSqlite();
     await copyFile(dbPath, targetPath);
     let fileStat = await stat(targetPath);
+    if (fileStat.size <= 0) {
+      throw backupError("Backup gerado com arquivo vazio.", 500);
+    }
     let data = await prisma.backup.update({
       where: { id: backup.id },
       data: { status: "SUCESSO", size: fileStat.size, completedAt: new Date() },
@@ -205,6 +209,9 @@ export async function createBackup(input: {
     await checkpointSqlite();
     await copyFile(dbPath, targetPath);
     const finalStat = await stat(targetPath);
+    if (finalStat.size <= 0) {
+      throw backupError("Backup gerado com arquivo vazio.", 500);
+    }
     if (finalStat.size !== fileStat.size) {
       fileStat = finalStat;
       data = await prisma.backup.update({
@@ -279,8 +286,11 @@ export async function findBackupForDownload(tenantId: string, id: string) {
   });
   if (!backup) throw backupError("Backup nao encontrado.", 404);
   if (backup.status !== "SUCESSO") throw backupError("Backup indisponivel para download.", 400);
+  if (backup.size <= 0) throw backupError("Backup sem conteudo valido para download ou restauracao.", 400);
   const filePath = backupFilePath(backup.filename);
   if (!existsSync(filePath)) throw backupError("Arquivo de backup nao encontrado.", 404);
+  const fileStat = await stat(filePath);
+  if (fileStat.size <= 0) throw backupError("Arquivo de backup vazio.", 400);
   return { backup, filePath };
 }
 

@@ -102,8 +102,8 @@ export function DashboardPage() {
   const metrics = [
     { label: "Bens totais", value: data.metrics.totalAssets, icon: Boxes },
     { label: "Bens ativos", value: data.metrics.activeAssets, icon: Building2 },
-    { label: "Transferencias", value: data.metrics.pendingTransfers, icon: Shuffle },
-    { label: "Manutencoes urgentes", value: data.metrics.urgentMaintenances, icon: ShieldAlert }
+    { label: "Transferências", value: data.metrics.pendingTransfers, icon: Shuffle },
+    { label: "Manutenções urgentes", value: data.metrics.urgentMaintenances, icon: ShieldAlert }
   ];
 
   return (

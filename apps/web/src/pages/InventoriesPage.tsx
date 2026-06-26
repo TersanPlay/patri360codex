@@ -516,7 +516,7 @@ export function InventoriesPage() {
               className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-white/80 px-3 font-mono text-xs font-semibold uppercase text-graphite transition hover:border-civic hover:text-civic"
             >
               <ArrowRight className="h-4 w-4" />
-              Inventarios 2
+              Inventários 2
             </Link>
           </div>
         }

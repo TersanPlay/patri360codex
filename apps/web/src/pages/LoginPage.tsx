@@ -88,7 +88,7 @@ export function LoginPage() {
         <div className="grid gap-3 font-mono text-xs uppercase text-muted sm:grid-cols-3">
           <span>Admin</span>
           <span>Gestor</span>
-          <span>Usuario</span>
+          <span>Usuário</span>
         </div>
       </section>
       <section className="flex items-center justify-center px-0 py-10 lg:px-10">

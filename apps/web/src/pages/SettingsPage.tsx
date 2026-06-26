@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bell, Building2, Check, LockKeyhole, Palette, Save, Settings2 } from "lucide-react";
+import { Bell, Building2, Check, DatabaseBackup, LockKeyhole, Mail, Palette, Save, Settings2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
+import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
@@ -11,12 +12,15 @@ import { api } from "../lib/api";
 import type { Setting } from "../types";
 
 type SettingControl = "text" | "number" | "toggle" | "select" | "color";
+type SettingStatus = "applied" | "prepared";
 
 type SettingDefinition = {
   section: string;
   key: string;
   label: string;
   description: string;
+  impact: string;
+  status: SettingStatus;
   control: SettingControl;
   defaultValue: string;
   options?: { label: string; value: string }[];
@@ -30,10 +34,10 @@ type SectionDefinition = {
 };
 
 const sectionDefinitions: SectionDefinition[] = [
-  { id: "perfil", title: "Perfil institucional", description: "Identidade que aparece em relatórios e rotinas internas.", icon: Building2 },
-  { id: "notificacoes", title: "Notificações", description: "Canais e alertas usados pelos fluxos operacionais.", icon: Bell },
-  { id: "seguranca", title: "Segurança", description: "Regras administrativas para sessão, senha e acesso sensível.", icon: LockKeyhole },
-  { id: "sistema", title: "Sistema", description: "Padrões usados em cadastros, etiquetas e relatórios.", icon: Settings2 },
+  { id: "perfil", title: "Perfil institucional", description: "Identidade usada em relatórios e rotinas administrativas.", icon: Building2 },
+  { id: "notificacoes", title: "Notificações", description: "Canais internos e integrações preparadas para avisos.", icon: Bell },
+  { id: "seguranca", title: "Segurança", description: "Sessão, MFA e política de senha aplicados aos acessos.", icon: LockKeyhole },
+  { id: "sistema", title: "Sistema", description: "Padrões operacionais de patrimônio, inventário, relatórios e backup.", icon: Settings2 },
   { id: "aparencia", title: "Aparência", description: "Aplicação visual imediata do glass claro institucional.", icon: Palette }
 ];
 
@@ -43,6 +47,8 @@ const definitions: SettingDefinition[] = [
     key: "orgao",
     label: "Órgão",
     description: "Nome institucional usado nos cabeçalhos e relatórios.",
+    impact: "Aparece em relatórios, cabeçalhos e identificação institucional da sessão.",
+    status: "applied",
     control: "text",
     defaultValue: "Patrimônio360"
   },
@@ -51,6 +57,8 @@ const definitions: SettingDefinition[] = [
     key: "unidadeGestora",
     label: "Unidade gestora",
     description: "Unidade padrão para rotinas patrimoniais.",
+    impact: "Serve como referência administrativa em telas e documentos internos.",
+    status: "applied",
     control: "text",
     defaultValue: "Administração Geral"
   },
@@ -58,7 +66,9 @@ const definitions: SettingDefinition[] = [
     section: "perfil",
     key: "responsavelPatrimonio",
     label: "Responsável patrimonial",
-    description: "Assinatura operacional em termos e fechamentos.",
+    description: "Responsável padrão por termos e fechamentos.",
+    impact: "Usado como referência operacional para relatórios e conferências.",
+    status: "applied",
     control: "text",
     defaultValue: "Administrador Patrimonial"
   },
@@ -66,7 +76,9 @@ const definitions: SettingDefinition[] = [
     section: "notificacoes",
     key: "email",
     label: "Email",
-    description: "Canal habilitado para avisos administrativos.",
+    description: "Canal preparado para avisos administrativos.",
+    impact: "Configuração preparada; ainda não envia email externo nesta etapa.",
+    status: "prepared",
     control: "toggle",
     defaultValue: "ativo"
   },
@@ -75,14 +87,18 @@ const definitions: SettingDefinition[] = [
     key: "whatsapp",
     label: "WhatsApp",
     description: "Canal preparado para avisos rápidos.",
+    impact: "Configuração preparada; integração WhatsApp externa fica para etapa futura.",
+    status: "prepared",
     control: "toggle",
     defaultValue: "ativo"
   },
   {
     section: "notificacoes",
     key: "push",
-    label: "Push",
-    description: "Alertas internos no app.",
+    label: "Push interno",
+    description: "Alertas exibidos dentro da aplicação.",
+    impact: "Controla avisos internos do app, como notificações no cabeçalho.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
   },
@@ -91,6 +107,8 @@ const definitions: SettingDefinition[] = [
     key: "alertaManutencao",
     label: "Alertas de manutenção",
     description: "Destaca prazos e custos no módulo de manutenções.",
+    impact: "Controla alertas internos relacionados a prazos de manutenção.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
   },
@@ -99,6 +117,8 @@ const definitions: SettingDefinition[] = [
     key: "alertaInventario",
     label: "Alertas de inventário",
     description: "Mantém inventários pendentes em evidência.",
+    impact: "Controla alertas internos sobre inventários em andamento.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
   },
@@ -107,6 +127,8 @@ const definitions: SettingDefinition[] = [
     key: "sessaoHoras",
     label: "Sessão em horas",
     description: "Tempo administrativo de referência para sessões autenticadas.",
+    impact: "Define a duração do cookie de sessão para novos logins.",
+    status: "applied",
     control: "number",
     defaultValue: "8"
   },
@@ -115,6 +137,8 @@ const definitions: SettingDefinition[] = [
     key: "exigirMfaGestores",
     label: "MFA para gestores",
     description: "Exige etapa MFA para perfis com permissão de gestão.",
+    impact: "Quando ativo, ADMIN e GESTOR com MFA configurado passam pela etapa adicional no login.",
+    status: "applied",
     control: "toggle",
     defaultValue: "inativo"
   },
@@ -122,7 +146,9 @@ const definitions: SettingDefinition[] = [
     section: "seguranca",
     key: "politicaSenha",
     label: "Política de senha",
-    description: "Nível de rigidez exibido na administração de usuários.",
+    description: "Nível de rigidez aplicado na troca e redefinição de senhas.",
+    impact: "Valida novas senhas em fluxos de usuário, reset e agentes locais.",
+    status: "applied",
     control: "select",
     defaultValue: "forte",
     options: [
@@ -135,7 +161,9 @@ const definitions: SettingDefinition[] = [
     section: "sistema",
     key: "codigoPrefixo",
     label: "Prefixo patrimonial",
-    description: "Aplicado em novos bens sem código informado manualmente.",
+    description: "Prefixo usado na geração automática de códigos de bens.",
+    impact: "Altera o prefixo dos próximos códigos patrimoniais gerados pelo backend.",
+    status: "applied",
     control: "text",
     defaultValue: "PAT"
   },
@@ -144,6 +172,8 @@ const definitions: SettingDefinition[] = [
     key: "etiquetaPadrao",
     label: "Etiqueta padrão",
     description: "Tamanho inicial sugerido para QR Codes e etiquetas.",
+    impact: "Define a opção inicial na tela de QR Codes.",
+    status: "applied",
     control: "select",
     defaultValue: "60mm",
     options: [
@@ -158,6 +188,8 @@ const definitions: SettingDefinition[] = [
     key: "formatoRelatorio",
     label: "Formato padrão de relatório",
     description: "Preferência inicial para exportações administrativas.",
+    impact: "Preenche o formato inicial na tela de relatórios.",
+    status: "applied",
     control: "select",
     defaultValue: "PDF",
     options: [
@@ -171,14 +203,48 @@ const definitions: SettingDefinition[] = [
     key: "bloquearInventarioConcluido",
     label: "Bloquear inventário concluído",
     description: "Mantém conferências finalizadas em modo somente leitura.",
+    impact: "Impede edição de itens em inventários concluídos ou cancelados.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
+  },
+  {
+    section: "sistema",
+    key: "backupAutomatico",
+    label: "Backup automático",
+    description: "Ativa ou pausa a rotina diária de backup local.",
+    impact: "É lido pelo serviço de backup enquanto a API está em execução.",
+    status: "applied",
+    control: "toggle",
+    defaultValue: "ativo"
+  },
+  {
+    section: "sistema",
+    key: "backupHorario",
+    label: "Horário do backup",
+    description: "Horário diário da rotina automática no formato HH:mm.",
+    impact: "Define a hora de execução do backup automático do SQLite.",
+    status: "applied",
+    control: "text",
+    defaultValue: "02:00"
+  },
+  {
+    section: "sistema",
+    key: "backupRetencao",
+    label: "Retenção automática",
+    description: "Quantidade de backups automáticos mantidos.",
+    impact: "Controla a limpeza de backups automáticos antigos; backups manuais são preservados até exclusão.",
+    status: "applied",
+    control: "number",
+    defaultValue: "5"
   },
   {
     section: "aparencia",
     key: "background",
     label: "Fundo global",
     description: "Cor aplicada ao fundo base do sistema.",
+    impact: "Aplica imediatamente a cor de fundo global. O padrão visual é #fdfdfd.",
+    status: "applied",
     control: "color",
     defaultValue: "#fdfdfd"
   },
@@ -187,6 +253,8 @@ const definitions: SettingDefinition[] = [
     key: "accentColor",
     label: "Acento institucional",
     description: "Cor principal aplicada em navegação, botões e foco.",
+    impact: "Atualiza botões, navegação ativa e destaques institucionais.",
+    status: "applied",
     control: "color",
     defaultValue: "#0f766e"
   },
@@ -195,6 +263,8 @@ const definitions: SettingDefinition[] = [
     key: "densidade",
     label: "Densidade da interface",
     description: "Ajusta a compactação visual dos painéis e controles.",
+    impact: "Aplica classes visuais globais para reduzir ou ampliar espaçamentos.",
+    status: "applied",
     control: "select",
     defaultValue: "confortavel",
     options: [
@@ -207,7 +277,9 @@ const definitions: SettingDefinition[] = [
     section: "aparencia",
     key: "fonteTecnica",
     label: "Fonte técnica",
-    description: "Mantém a leitura monoespaçada nos rótulos operacionais.",
+    description: "Mantém leitura monoespaçada nos rótulos operacionais.",
+    impact: "Liga ou reduz a estética técnica/monoespaçada nos controles do app.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
   }
@@ -229,9 +301,14 @@ function buildValues(settings: Setting[]) {
   );
 }
 
+function statusBadge(status: SettingStatus) {
+  return status === "applied" ? <Badge tone="success">Aplicado agora</Badge> : <Badge tone="warning">Preparado</Badge>;
+}
+
 export function SettingsPage() {
   const { settings, reload } = useSettings();
   const [values, setValues] = useState<Record<string, string>>(() => buildValues([]));
+  const [activeSection, setActiveSection] = useState(sectionDefinitions[0].id);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -248,10 +325,12 @@ export function SettingsPage() {
     []
   );
 
-  const activeChannels = ["email", "whatsapp", "push"].filter(
-    (key) => values[valueKey("notificacoes", key)] === "ativo"
-  ).length;
-  const prefixPreview = `${values[valueKey("sistema", "codigoPrefixo")] || "PAT"}-${new Date().getFullYear()}-0001`;
+  const activeGroup = grouped.find((group) => group.id === activeSection) ?? grouped[0];
+  const appliedCount = definitions.filter((definition) => definition.status === "applied").length;
+  const preparedCount = definitions.filter((definition) => definition.status === "prepared").length;
+  const backupStatus = values[valueKey("sistema", "backupAutomatico")] === "ativo" ? "Ativo" : "Pausado";
+  const activeChannels = ["email", "whatsapp", "push"].filter((key) => values[valueKey("notificacoes", key)] === "ativo").length;
+  const prefixPreview = `${values[valueKey("sistema", "codigoPrefixo")] || "PAT"}-${new Date().getFullYear()}-000001`;
 
   const update = (definition: SettingDefinition, value: string) => {
     setValues((current) => ({ ...current, [valueKey(definition.section, definition.key)]: value }));
@@ -262,7 +341,7 @@ export function SettingsPage() {
     setSaving(true);
     setMessage(null);
     try {
-      await api("/api/settings", {
+      const response = await api<{ data: Setting[]; meta?: { changedCount: number } }>("/api/settings", {
         method: "PUT",
         json: {
           items: definitions.map((definition) => ({
@@ -273,7 +352,14 @@ export function SettingsPage() {
         }
       });
       await reload();
-      setMessage({ tone: "success", text: "Configurações aplicadas ao sistema e registradas na auditoria." });
+      const changedCount = response.meta?.changedCount ?? 0;
+      setMessage({
+        tone: "success",
+        text:
+          changedCount === 0
+            ? "Nenhuma configuração foi alterada; auditoria registrada."
+            : `${changedCount} configuração${changedCount === 1 ? "" : "ões"} alterada${changedCount === 1 ? "" : "s"} e registrada${changedCount === 1 ? "" : "s"} na auditoria.`
+      });
     } catch (error) {
       setMessage({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível salvar." });
     } finally {
@@ -352,9 +438,9 @@ export function SettingsPage() {
     <>
       <SectionHeader
         title="Configurações Avançadas"
-        eyebrow="perfil, notificações, segurança, sistema e aparência"
+        eyebrow="comportamento aplicado e integrações preparadas"
         action={
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={() => void save()} disabled={saving}>
             <Save className="h-4 w-4" />
             {saving ? "Salvando" : "Salvar"}
           </Button>
@@ -374,49 +460,138 @@ export function SettingsPage() {
 
       <div className="mb-4 grid gap-3 md:grid-cols-4">
         <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Órgão ativo</p>
-          <p className="mt-2 truncate text-lg font-semibold text-graphite">{values[valueKey("perfil", "orgao")]}</p>
+          <p className="font-mono text-[11px] uppercase text-muted">Aplicadas agora</p>
+          <p className="mt-2 text-2xl font-semibold text-graphite">{appliedCount}</p>
+        </Panel>
+        <Panel className="p-4">
+          <p className="font-mono text-[11px] uppercase text-muted">Preparadas</p>
+          <p className="mt-2 text-2xl font-semibold text-amber">{preparedCount}</p>
+        </Panel>
+        <Panel className="p-4">
+          <p className="font-mono text-[11px] uppercase text-muted">Backup</p>
+          <p className="mt-2 text-lg font-semibold text-graphite">
+            {backupStatus} · {values[valueKey("sistema", "backupHorario")]}
+          </p>
         </Panel>
         <Panel className="p-4">
           <p className="font-mono text-[11px] uppercase text-muted">Código novo</p>
-          <p className="mt-2 font-mono text-lg font-semibold text-graphite">{prefixPreview}</p>
-        </Panel>
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Canais ativos</p>
-          <p className="mt-2 text-lg font-semibold text-graphite">{activeChannels} de 3</p>
-        </Panel>
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Aparência</p>
-          <p className="mt-2 text-lg font-semibold capitalize text-graphite">{values[valueKey("aparencia", "densidade")]}</p>
+          <p className="mt-2 truncate font-mono text-lg font-semibold text-graphite">{prefixPreview}</p>
         </Panel>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        {grouped.map((group) => {
-          const Icon = group.icon;
-          return (
-            <Panel key={group.id} className="p-5">
-              <div className="mb-5 flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-                  <Icon className="h-5 w-5" />
-                </span>
+      <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+        <Panel className="overflow-visible p-3">
+          <div className="space-y-2">
+            {grouped.map((group) => {
+              const Icon = group.icon;
+              const active = group.id === activeSection;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => setActiveSection(group.id)}
+                  className={clsx(
+                    "flex w-full items-start gap-3 rounded-md border p-3 text-left transition",
+                    active ? "border-civic bg-civic/10 text-graphite shadow-tight" : "border-line bg-white/70 text-muted hover:border-civic hover:text-civic"
+                  )}
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-white/70 text-civic">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{group.title}</span>
+                    <span className="mt-1 block text-xs leading-relaxed">{group.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Panel>
+
+        <div className="space-y-4">
+          <Panel className="p-5">
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="font-mono text-[11px] uppercase text-civic">Seção ativa</p>
+                <h2 className="text-xl font-semibold text-graphite">{activeGroup.title}</h2>
+                <p className="mt-1 text-sm text-muted">{activeGroup.description}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {activeGroup.settings.some((item) => item.status === "applied") ? <Badge tone="success">Comportamento real</Badge> : null}
+                {activeGroup.settings.some((item) => item.status === "prepared") ? <Badge tone="warning">Integração futura</Badge> : null}
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              {activeGroup.settings.map((definition) => (
+                <div key={valueKey(definition.section, definition.key)} className="rounded-md border border-line bg-white/55 p-4">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Field label={definition.label}>{renderControl(definition)}</Field>
+                      <p className="mt-2 text-xs leading-relaxed text-muted">{definition.description}</p>
+                    </div>
+                    <div className="shrink-0">{statusBadge(definition.status)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel className="p-5">
+            <div className="mb-4 flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-lg font-semibold text-graphite">Impacto no sistema</h2>
+                <p className="text-sm text-muted">O painel abaixo diferencia regras aplicadas agora de integrações preparadas.</p>
+              </div>
+            </div>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {activeGroup.settings.map((definition) => (
+                <div key={`${valueKey(definition.section, definition.key)}-impact`} className="rounded-md border border-line bg-white/70 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="font-semibold text-graphite">{definition.label}</p>
+                    {statusBadge(definition.status)}
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted">{definition.impact}</p>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel className="p-5">
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="flex items-start gap-3 rounded-md border border-line bg-white/70 p-3">
+                <Mail className="mt-1 h-4 w-4 text-amber" />
                 <div>
-                  <h2 className="text-lg font-semibold text-graphite">{group.title}</h2>
-                  <p className="mt-1 text-sm text-muted">{group.description}</p>
+                  <p className="font-semibold text-graphite">Email e WhatsApp</p>
+                  <p className="text-sm text-muted">Permanecem preparados, sem envio externo nesta etapa.</p>
                 </div>
               </div>
-
-              <div className="space-y-4">
-                {group.settings.map((definition) => (
-                  <div key={valueKey(definition.section, definition.key)} className="rounded-md border border-line bg-white/55 p-4">
-                    <Field label={definition.label}>{renderControl(definition)}</Field>
-                    <p className="mt-2 text-xs text-muted">{definition.description}</p>
-                  </div>
-                ))}
+              <div className="flex items-start gap-3 rounded-md border border-line bg-white/70 p-3">
+                <DatabaseBackup className="mt-1 h-4 w-4 text-civic" />
+                <div>
+                  <p className="font-semibold text-graphite">Backup</p>
+                  <p className="text-sm text-muted">
+                    Operação principal em /app/backups; aqui ficam horário, retenção e ativação.
+                  </p>
+                </div>
               </div>
-            </Panel>
-          );
-        })}
+              <div className="flex items-start gap-3 rounded-md border border-line bg-white/70 p-3">
+                <Check className="mt-1 h-4 w-4 text-civic" />
+                <div>
+                  <p className="font-semibold text-graphite">Auditoria</p>
+                  <p className="text-sm text-muted">Todo salvamento registra evento UPDATE em Setting.</p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-4 font-mono text-xs uppercase text-muted">
+              Canais ativos: {activeChannels} de 3 · fundo {values[valueKey("aparencia", "background")]} · densidade{" "}
+              {values[valueKey("aparencia", "densidade")]}
+            </p>
+          </Panel>
+        </div>
       </div>
     </>
   );

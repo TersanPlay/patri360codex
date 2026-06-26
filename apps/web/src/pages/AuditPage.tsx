@@ -1,27 +1,64 @@
-import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, History, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Download, Eye, Filter, History, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { Field, Input } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
+import { Pagination } from "../components/ui/Pagination";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
-import { api, dateLabel, downloadText } from "../lib/api";
-import type { AuditLog } from "../types";
+import { StatCard } from "../components/ui/StatCard";
+import { api, dateLabel, downloadApiFile } from "../lib/api";
+import type { AuditFacets, AuditLog, AuditResponse, GeneratedReportResponse, PageMeta } from "../types";
+
+type ReportFormat = "PDF" | "CSV" | "XLSX";
 
 type Filters = {
   search: string;
   action: string;
   entity: string;
-  from: string;
-  to: string;
+  userId: string;
+  sensitive: string;
+  dateFrom: string;
+  dateTo: string;
 };
+
+const pageSize = 25;
 
 const emptyFilters: Filters = {
   search: "",
   action: "",
   entity: "",
-  from: "",
-  to: ""
+  userId: "",
+  sensitive: "",
+  dateFrom: "",
+  dateTo: ""
+};
+
+const emptyMeta: PageMeta = {
+  page: 1,
+  pageSize,
+  total: 0,
+  pageCount: 1
+};
+
+const emptyFacets: AuditFacets = {
+  actions: [],
+  entities: [],
+  users: []
+};
+
+const sensitiveEntityLabels: Record<string, string> = {
+  Auth: "Autenticação",
+  User: "Usuário",
+  Setting: "Configuração",
+  Backup: "Backup",
+  TransferRequest: "Transferência",
+  Maintenance: "Manutenção",
+  Inventory: "Inventário",
+  AssetCategory: "Categoria"
 };
 
 function dateTimeLabel(value: string) {
@@ -47,98 +84,109 @@ function metadataText(metadata?: string | null) {
   return JSON.stringify(parsed, null, 2);
 }
 
-function csvEscape(value: unknown) {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+function compactMetadata(metadata?: string | null) {
+  const text = metadataText(metadata).replace(/\s+/g, " ").trim();
+  return text.length > 160 ? `${text.slice(0, 160)}...` : text;
 }
 
-function toneForAction(action: string) {
-  if (["DELETE", "DEACTIVATE", "REJECT"].includes(action)) return "danger";
-  if (["CREATE", "APPROVE", "FINISH"].includes(action)) return "success";
-  if (["LOGIN", "LOGOUT", "RESET"].includes(action)) return "warning";
+function toneForAction(action: string): "neutral" | "success" | "warning" | "danger" {
+  if (["DELETE", "DEACTIVATE", "REJECT", "CANCEL", "BACKUP_RESTORE"].includes(action)) return "danger";
+  if (["CREATE", "APPROVE", "FINISH", "BACKUP_CREATE", "BACKUP_AUTOMATIC_CREATE"].includes(action)) return "success";
+  if (action.includes("PASSWORD") || action.includes("MFA") || action.includes("LOGIN")) return "warning";
   return "neutral";
+}
+
+function cleanFilters(filters: Filters) {
+  return Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== ""));
 }
 
 export function AuditPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [meta, setMeta] = useState<PageMeta>(emptyMeta);
+  const [facets, setFacets] = useState<AuditFacets>(emptyFacets);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [format, setFormat] = useState<ReportFormat>("PDF");
+  const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setMessage(null);
     try {
-      const response = await api<{ data: AuditLog[] }>("/api/audit?take=500");
+      const params = new URLSearchParams();
+      Object.entries(cleanFilters(filters)).forEach(([key, value]) => params.set(key, value));
+      params.set("page", String(page));
+      params.set("pageSize", String(pageSize));
+
+      const response = await api<AuditResponse>(`/api/audit?${params.toString()}`);
       setLogs(response.data);
+      setMeta(response.meta ?? emptyMeta);
+      setFacets(response.facets ?? emptyFacets);
+    } catch (error) {
+      setMessage({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível carregar a auditoria." });
+      setLogs([]);
+      setMeta(emptyMeta);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters, page]);
 
   useEffect(() => {
     void load();
-  }, []);
-
-  const actionOptions = useMemo(
-    () => [
-      { label: "Todas as ações", value: "" },
-      ...Array.from(new Set(logs.map((log) => log.action)))
-        .sort()
-        .map((action) => ({ label: action, value: action }))
-    ],
-    [logs]
-  );
-
-  const entityOptions = useMemo(
-    () => [
-      { label: "Todas as entidades", value: "" },
-      ...Array.from(new Set(logs.map((log) => log.entity)))
-        .sort()
-        .map((entity) => ({ label: entity, value: entity }))
-    ],
-    [logs]
-  );
-
-  const filteredLogs = useMemo(() => {
-    const term = filters.search.trim().toLowerCase();
-    const fromTime = filters.from ? new Date(`${filters.from}T00:00:00`).getTime() : null;
-    const toTime = filters.to ? new Date(`${filters.to}T23:59:59`).getTime() : null;
-
-    return logs.filter((log) => {
-      const createdAt = new Date(log.createdAt).getTime();
-      const haystack = [log.action, log.entity, log.entityId, log.user?.name, log.user?.email, metadataText(log.metadata)]
-        .join(" ")
-        .toLowerCase();
-
-      if (filters.action && log.action !== filters.action) return false;
-      if (filters.entity && log.entity !== filters.entity) return false;
-      if (fromTime && createdAt < fromTime) return false;
-      if (toTime && createdAt > toTime) return false;
-      if (term && !haystack.includes(term)) return false;
-      return true;
-    });
-  }, [filters, logs]);
+  }, [load]);
 
   const updateFilter = (key: keyof Filters, value: string) => {
     setFilters((current) => ({ ...current, [key]: value }));
+    setPage(1);
   };
 
-  const exportCsv = () => {
-    const header = ["Data", "Acao", "Entidade", "Registro", "Usuario", "Email", "Metadados"];
-    const rows = filteredLogs.map((log) => [
-      dateTimeLabel(log.createdAt),
-      log.action,
-      log.entity,
-      log.entityId ?? "",
-      log.user?.name ?? "Sistema",
-      log.user?.email ?? "",
-      metadataText(log.metadata).replace(/\r?\n/g, " ")
-    ]);
-    const csv = [header, ...rows].map((row) => row.map(csvEscape).join(";")).join("\n");
-    downloadText(`auditoria-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8");
+  const exportAudit = async () => {
+    setExporting(true);
+    setMessage(null);
+    try {
+      const response = await api<GeneratedReportResponse>("/api/reports/generate", {
+        method: "POST",
+        json: {
+          type: "audit",
+          format,
+          filters: cleanFilters(filters)
+        }
+      });
+      await downloadApiFile(`/api/reports/${response.report.id}/download`, response.report.filename);
+      setMessage({ tone: "success", text: "Relatório de auditoria gerado com os filtros atuais." });
+    } catch (error) {
+      setMessage({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível exportar auditoria." });
+    } finally {
+      setExporting(false);
+    }
   };
 
-  const uniqueUsers = new Set(logs.map((log) => log.user?.email).filter(Boolean)).size;
-  const settingEvents = logs.filter((log) => log.entity === "Setting").length;
-  const securityEvents = logs.filter((log) => ["User", "Auth", "PasswordReset", "MFA"].includes(log.entity)).length;
+  const actionOptions = useMemo(
+    () => [{ label: "Todas as ações", value: "" }, ...facets.actions.map((action) => ({ label: action, value: action }))],
+    [facets.actions]
+  );
+
+  const entityOptions = useMemo(
+    () => [{ label: "Todas as entidades", value: "" }, ...facets.entities.map((entity) => ({ label: sensitiveEntityLabels[entity] ?? entity, value: entity }))],
+    [facets.entities]
+  );
+
+  const userOptions = useMemo(
+    () => [
+      { label: "Todos os usuários", value: "" },
+      ...facets.users.map((user) => ({
+        label: `${user.name} · ${user.email}`,
+        value: user.id
+      }))
+    ],
+    [facets.users]
+  );
+
+  const sensitiveCount = logs.filter((log) => log.sensitive).length;
+  const systemEvents = logs.filter((log) => !log.user).length;
 
   return (
     <>
@@ -147,49 +195,55 @@ export function AuditPage() {
         eyebrow="rastreabilidade administrativa"
         action={
           <div className="flex flex-wrap gap-2">
+            <CustomSelect
+              className="w-28"
+              value={format}
+              onChange={(value) => setFormat(value as ReportFormat)}
+              options={[
+                { label: "PDF", value: "PDF" },
+                { label: "CSV", value: "CSV" },
+                { label: "XLSX", value: "XLSX" }
+              ]}
+            />
             <Button variant="secondary" onClick={() => void load()} disabled={loading}>
               <History className="h-4 w-4" />
               Atualizar
             </Button>
-            <Button onClick={exportCsv} disabled={filteredLogs.length === 0}>
+            <Button onClick={() => void exportAudit()} disabled={exporting}>
               <Download className="h-4 w-4" />
-              Exportar CSV
+              {exporting ? "Exportando" : "Exportar"}
             </Button>
           </div>
         }
       />
 
+      {message ? (
+        <p
+          className={`mb-4 rounded-md border p-3 text-sm ${
+            message.tone === "success" ? "border-civic/20 bg-civic/10 text-civic" : "border-danger/20 bg-danger/10 text-danger"
+          }`}
+        >
+          {message.text}
+        </p>
+      ) : null}
+
       <div className="mb-4 grid gap-3 md:grid-cols-4">
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Eventos filtrados</p>
-          <p className="mt-2 text-2xl font-semibold text-graphite">{filteredLogs.length}</p>
-        </Panel>
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Usuários envolvidos</p>
-          <p className="mt-2 text-2xl font-semibold text-graphite">{uniqueUsers}</p>
-        </Panel>
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Configurações</p>
-          <p className="mt-2 text-2xl font-semibold text-graphite">{settingEvents}</p>
-        </Panel>
-        <Panel className="p-4">
-          <p className="font-mono text-[11px] uppercase text-muted">Segurança</p>
-          <p className="mt-2 text-2xl font-semibold text-graphite">{securityEvents}</p>
-        </Panel>
+        <StatCard label="Eventos encontrados" value={meta.total} />
+        <StatCard label="Sensíveis nesta página" value={sensitiveCount} tone="danger" />
+        <StatCard label="Usuários disponíveis" value={facets.users.length} />
+        <StatCard label="Eventos do sistema" value={systemEvents} />
       </div>
 
-      <Panel className="relative z-20 mb-4 overflow-visible p-4">
-        <div className="mb-4 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-            <Filter className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 className="font-semibold text-graphite">Filtros do log</h2>
-            <p className="text-sm text-muted">Pesquise por usuário, ação, entidade, registro ou metadados.</p>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(150px,.8fr)_minmax(150px,.8fr)_auto]">
-          <Field label="Busca" className="min-w-0 sm:col-span-2 xl:col-span-1">
+      <FilterPanel
+        title="Filtros do log"
+        description="Os filtros são aplicados no backend e também usados na exportação."
+        count={`${meta.total} eventos`}
+        onClear={() => {
+          setFilters(emptyFilters);
+          setPage(1);
+        }}
+      >
+          <Field label="Busca" className="min-w-0 sm:col-span-2 xl:col-span-3">
             <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-white/80 px-3">
               <Search className="h-4 w-4 text-muted" />
               <input
@@ -200,26 +254,33 @@ export function AuditPage() {
               />
             </div>
           </Field>
-          <Field label="Ação" className="min-w-0">
+          <Field label="Ação" className="min-w-0 xl:col-span-2">
             <CustomSelect className="min-w-0" value={filters.action} onChange={(value) => updateFilter("action", value)} options={actionOptions} />
           </Field>
-          <Field label="Entidade" className="min-w-0">
+          <Field label="Entidade" className="min-w-0 xl:col-span-2">
             <CustomSelect className="min-w-0" value={filters.entity} onChange={(value) => updateFilter("entity", value)} options={entityOptions} />
           </Field>
+          <Field label="Usuário" className="min-w-0 xl:col-span-2">
+            <CustomSelect className="min-w-0" value={filters.userId} onChange={(value) => updateFilter("userId", value)} options={userOptions} />
+          </Field>
+          <Field label="Sensibilidade" className="min-w-0">
+            <CustomSelect
+              value={filters.sensitive}
+              onChange={(value) => updateFilter("sensitive", value)}
+              options={[
+                { label: "Todos", value: "" },
+                { label: "Sensíveis", value: "true" },
+                { label: "Não sensíveis", value: "false" }
+              ]}
+            />
+          </Field>
           <Field label="De" className="min-w-0">
-            <Input type="date" value={filters.from} onChange={(event) => updateFilter("from", event.target.value)} />
+            <Input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} />
           </Field>
           <Field label="Até" className="min-w-0">
-            <Input type="date" value={filters.to} onChange={(event) => updateFilter("to", event.target.value)} />
+            <Input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} />
           </Field>
-          <div className="flex min-w-0 items-end sm:col-span-2 xl:col-span-1">
-            <Button className="w-full" variant="secondary" onClick={() => setFilters(emptyFilters)}>
-              <X className="h-4 w-4" />
-              Limpar
-            </Button>
-          </div>
-        </div>
-      </Panel>
+      </FilterPanel>
 
       <Panel className="overflow-hidden">
         {loading ? (
@@ -228,52 +289,90 @@ export function AuditPage() {
               <div key={index} className="h-16 animate-pulse rounded-md border border-line bg-white/70" />
             ))}
           </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="p-8 text-center">
-            <ShieldCheck className="mx-auto h-10 w-10 text-civic" />
-            <h2 className="mt-3 text-lg font-semibold text-graphite">Nenhum evento encontrado</h2>
-            <p className="mt-1 text-sm text-muted">Ajuste os filtros para visualizar outros registros.</p>
-          </div>
+        ) : logs.length === 0 ? (
+          <EmptyState icon={ShieldCheck} title="Nenhum evento encontrado" description="Ajuste os filtros para visualizar outros registros." />
         ) : (
           <div className="divide-y divide-line">
-            {filteredLogs.map((log) => {
-              const metadata = metadataText(log.metadata);
+            {logs.map((log) => {
+              const metadata = compactMetadata(log.metadata);
               return (
                 <article key={log.id} className="grid gap-4 p-4 transition hover:bg-white/70 lg:grid-cols-[160px_190px_1fr_220px]">
                   <div>
-                    <p className="font-mono text-[11px] uppercase text-muted">{dateLabel(log.createdAt)}</p>
+                    <p className="font-mono text-xs text-muted">{dateLabel(log.createdAt)}</p>
                     <p className="mt-1 font-mono text-xs text-graphite">{dateTimeLabel(log.createdAt).split(", ").at(-1)}</p>
                   </div>
                   <div className="space-y-2">
-                    <Badge tone={toneForAction(log.action)}>{log.action}</Badge>
-                    <p className="font-mono text-xs uppercase text-muted">{log.entity}</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-graphite">{log.entityId ?? "Evento administrativo"}</p>
-                    {metadata ? (
-                      <details className="mt-2 rounded-md border border-line bg-white/70 p-3">
-                        <summary className="cursor-pointer font-mono text-xs uppercase text-civic">Metadados</summary>
-                        <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-muted">{metadata}</pre>
-                      </details>
-                    ) : (
-                      <p className="mt-1 text-sm text-muted">Sem metadados adicionais.</p>
-                    )}
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-white text-muted">
-                      <UserRound className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-graphite">{log.user?.name ?? "Sistema"}</p>
-                      <p className="truncate font-mono text-[11px] text-muted">{log.user?.email ?? "evento interno"}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge tone={toneForAction(log.action)}>{log.action}</Badge>
+                      {log.sensitive ? <Badge tone="danger">Sensível</Badge> : null}
                     </div>
+                    <p className="font-mono text-xs uppercase text-muted">{sensitiveEntityLabels[log.entity] ?? log.entity}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-graphite">{log.entityId ?? "Registro sem identificador"}</p>
+                    <p className="mt-1 line-clamp-2 font-mono text-xs text-muted">{metadata || "Sem metadados adicionais."}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 truncate text-sm font-medium text-graphite">
+                        <UserRound className="h-4 w-4 shrink-0 text-civic" />
+                        {log.user?.name ?? "Sistema"}
+                      </p>
+                      <p className="mt-1 truncate font-mono text-xs text-muted">{log.user?.email ?? "Evento automático"}</p>
+                    </div>
+                    <Button size="sm" variant="secondary" onClick={() => setSelectedLog(log)}>
+                      <Eye className="h-4 w-4" />
+                      Detalhe
+                    </Button>
                   </div>
                 </article>
               );
             })}
           </div>
         )}
+
+        <div className="flex flex-col gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Pagination meta={meta} onPageChange={setPage} disabled={loading} />
+        </div>
       </Panel>
+
+      <Dialog open={Boolean(selectedLog)} title="Detalhe do evento" onClose={() => setSelectedLog(null)}>
+        {selectedLog ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-line bg-white/70 p-3">
+                <p className="font-mono text-[11px] uppercase text-muted">Ação</p>
+                <p className="mt-1 font-semibold text-graphite">{selectedLog.action}</p>
+              </div>
+              <div className="rounded-md border border-line bg-white/70 p-3">
+                <p className="font-mono text-[11px] uppercase text-muted">Entidade</p>
+                <p className="mt-1 font-semibold text-graphite">{sensitiveEntityLabels[selectedLog.entity] ?? selectedLog.entity}</p>
+              </div>
+              <div className="rounded-md border border-line bg-white/70 p-3">
+                <p className="font-mono text-[11px] uppercase text-muted">Data</p>
+                <p className="mt-1 font-semibold text-graphite">{dateTimeLabel(selectedLog.createdAt)}</p>
+              </div>
+              <div className="rounded-md border border-line bg-white/70 p-3">
+                <p className="font-mono text-[11px] uppercase text-muted">Usuário</p>
+                <p className="mt-1 font-semibold text-graphite">{selectedLog.user?.name ?? "Sistema"}</p>
+                <p className="font-mono text-xs text-muted">{selectedLog.user?.email ?? "Evento automático"}</p>
+              </div>
+            </div>
+            {selectedLog.sensitive ? (
+              <div className="flex gap-2 rounded-md border border-danger/20 bg-danger/10 p-3 text-sm text-danger">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                Evento sensível: revisar contexto antes de exportar ou compartilhar.
+              </div>
+            ) : null}
+            <div>
+              <p className="mb-2 font-mono text-[11px] uppercase text-muted">Metadados</p>
+              <pre className="max-h-96 overflow-auto rounded-md border border-line bg-white/80 p-3 font-mono text-xs text-graphite">
+                {metadataText(selectedLog.metadata) || "Sem metadados."}
+              </pre>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </>
   );
 }

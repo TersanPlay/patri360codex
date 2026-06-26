@@ -79,6 +79,6 @@ settingsRouter.put(
       metadata: { count: normalized.length, changed }
     });
 
-    res.json({ data });
+    res.json({ data, meta: { changedCount: changed.length } });
   })
 );

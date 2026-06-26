@@ -1,12 +1,16 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Edit3, Plus, RotateCcw, Tags, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Edit3, Plus, Tags, Trash2 } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { Field, Input, Textarea } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
+import { StatCard } from "../components/ui/StatCard";
+import { TableShell } from "../components/ui/TableShell";
 import { api } from "../lib/api";
 import type { AssetCategory } from "../types";
 
@@ -53,7 +57,7 @@ export function CategoriesPage() {
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       void load(search).catch((loadError) => {
-        setError(loadError instanceof Error ? loadError.message : "Nao foi possivel carregar categorias.");
+        setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar categorias.");
         setLoading(false);
       });
     }, 180);
@@ -112,7 +116,7 @@ export function CategoriesPage() {
       setFormOpen(false);
       await load();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Nao foi possivel salvar a categoria.");
+      setError(submitError instanceof Error ? submitError.message : "Não foi possível salvar a categoria.");
     } finally {
       setSaving(false);
     }
@@ -128,7 +132,7 @@ export function CategoriesPage() {
       setDeleteTarget(null);
       await load();
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : "Nao foi possivel excluir a categoria.");
+      setError(toggleError instanceof Error ? toggleError.message : "Não foi possível excluir a categoria.");
     } finally {
       setSaving(false);
     }
@@ -141,7 +145,7 @@ export function CategoriesPage() {
       setMessage("Categoria reativada.");
       await load();
     } catch (reactivateError) {
-      setError(reactivateError instanceof Error ? reactivateError.message : "Nao foi possivel reativar a categoria.");
+      setError(reactivateError instanceof Error ? reactivateError.message : "Não foi possível reativar a categoria.");
     }
   };
 
@@ -162,28 +166,22 @@ export function CategoriesPage() {
       {error && !formOpen ? <p className="mb-4 rounded-md border border-danger/25 bg-danger/5 p-3 text-sm text-danger">{error}</p> : null}
 
       <div className="mb-4 grid gap-3 md:grid-cols-4">
-        <Metric label="Categorias" value={summary.total} />
-        <Metric label="Ativas" value={summary.active} tone="text-civic" />
-        <Metric label="Inativas" value={summary.inactive} tone="text-muted" />
-        <Metric label="Bens vinculados" value={summary.totalAssets} />
+        <StatCard label="Categorias" value={summary.total} />
+        <StatCard label="Ativas" value={summary.active} tone="success" />
+        <StatCard label="Inativas" value={summary.inactive} />
+        <StatCard label="Bens vinculados" value={summary.totalAssets} />
       </div>
 
-      <Panel className="relative z-20 mb-4 overflow-visible p-5">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+      <FilterPanel title="Busca de categorias" count={`${summary.total} categorias`} onClear={() => setSearch("")}>
           <Field label="Busca">
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="nome, codigo ou descricao..." />
+            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="nome, código ou descrição..." />
           </Field>
-          <Button type="button" variant="secondary" onClick={() => setSearch("")}>
-            <RotateCcw className="h-4 w-4" />
-            Limpar
-          </Button>
-        </div>
-        <div className="mt-4 rounded-md border border-civic/20 bg-civic/5 p-3">
+        <div className="sm:col-span-2 xl:col-span-4 rounded-md border border-civic/20 bg-civic/5 p-3">
           <p className="font-mono text-[11px] uppercase text-civic">Preview de nomenclatura</p>
           {summary.nextCode ? (
             <p className="mt-1 text-lg font-semibold text-graphite">{summary.nextCode}</p>
           ) : (
-            <p className="mt-1 text-sm font-semibold text-muted">Cadastre ou reative uma categoria para visualizar o proximo codigo.</p>
+            <p className="mt-1 text-sm font-semibold text-muted">Cadastre ou reative uma categoria para visualizar o próximo código.</p>
           )}
           <div className="mt-3 grid gap-1 font-mono text-xs text-muted sm:grid-cols-2 lg:grid-cols-5">
             <span>PAT = Patrimônio</span>
@@ -193,27 +191,27 @@ export function CategoriesPage() {
             <span>000001 = Sequencial</span>
           </div>
         </div>
-      </Panel>
+      </FilterPanel>
 
       {loading ? (
         <Panel className="p-6">
           <Skeleton lines={6} />
         </Panel>
       ) : (
-        <Panel className="overflow-hidden p-0">
+        <TableShell>
           <div className="grid border-b border-line bg-white/70 px-4 py-3 font-mono text-[11px] uppercase text-muted md:grid-cols-[1.4fr_.7fr_.5fr_.6fr_.9fr]">
             <span>Categoria</span>
-            <span>Codigo</span>
+            <span>Código</span>
             <span>Bens</span>
             <span>Status</span>
-            <span className="text-right">Acoes</span>
+            <span className="text-right">Ações</span>
           </div>
           <div className="divide-y divide-line">
             {categories.map((category) => (
               <article key={category.id} className="grid gap-3 px-4 py-4 md:grid-cols-[1.4fr_.7fr_.5fr_.6fr_.9fr] md:items-center">
                 <div className="min-w-0">
                   <p className="font-semibold text-graphite">{category.name}</p>
-                  <p className="mt-1 line-clamp-2 text-sm text-muted">{category.description || "Sem descricao complementar."}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-muted">{category.description || "Sem descrição complementar."}</p>
                 </div>
                 <span className="w-fit rounded-md border border-line bg-paper px-2 py-1 font-mono text-xs font-semibold text-graphite">{category.code}</span>
                 <span className="font-semibold text-graphite">{categoryCount(category)}</span>
@@ -238,12 +236,10 @@ export function CategoriesPage() {
               </article>
             ))}
             {categories.length === 0 ? (
-              <div className="p-8 text-center text-muted">
-                Nenhuma categoria cadastrada. Crie categorias reais antes de cadastrar novos bens.
-              </div>
+              <EmptyState icon={Tags} title="Nenhuma categoria cadastrada" description="Crie categorias reais antes de cadastrar novos bens." />
             ) : null}
           </div>
-        </Panel>
+        </TableShell>
       )}
 
       <Dialog open={formOpen} title={editing ? "Editar categoria" : "Nova categoria"} onClose={() => setFormOpen(false)}>
@@ -262,7 +258,7 @@ export function CategoriesPage() {
               placeholder="INFORMATICA"
             />
           </Field>
-          <Field label="Codigo da categoria">
+          <Field label="Código da categoria">
             <Input
               required
               value={form.code}
@@ -271,7 +267,7 @@ export function CategoriesPage() {
               disabled={Boolean(editing && categoryCount(editing) > 0)}
             />
             {editing && categoryCount(editing) > 0 ? (
-              <p className="text-xs leading-5 text-muted">Codigo bloqueado porque ja existem bens vinculados.</p>
+              <p className="text-xs leading-5 text-muted">Código bloqueado porque já existem bens vinculados.</p>
             ) : null}
           </Field>
           <Field label="Status">
@@ -284,7 +280,7 @@ export function CategoriesPage() {
               ]}
             />
           </Field>
-          <Field label="Descricao" className="md:col-span-2">
+          <Field label="Descrição" className="md:col-span-2">
             <Textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
           </Field>
           <div className="flex flex-wrap gap-2 md:col-span-2">
@@ -304,14 +300,14 @@ export function CategoriesPage() {
           <div className="flex items-start gap-3 rounded-md border border-danger/25 bg-danger/5 p-3 text-sm text-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              Esta acao remove a categoria do uso normal, mas preserva os bens e historico vinculados. Deseja excluir
+              Esta ação remove a categoria do uso normal, mas preserva os bens e histórico vinculados. Deseja excluir
               {deleteTarget ? ` "${deleteTarget.name}"` : ""}?
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="danger" disabled={saving} onClick={() => void deleteCategory()}>
               <Trash2 className="h-4 w-4" />
-              {saving ? "Excluindo..." : "Confirmar exclusao"}
+              {saving ? "Excluindo..." : "Confirmar exclusão"}
             </Button>
             <Button type="button" variant="secondary" disabled={saving} onClick={() => setDeleteTarget(null)}>
               Cancelar
@@ -320,14 +316,5 @@ export function CategoriesPage() {
         </div>
       </Dialog>
     </>
-  );
-}
-
-function Metric({ label, value, tone = "text-graphite" }: { label: string; value: number; tone?: string }) {
-  return (
-    <Panel className="p-4">
-      <p className="font-mono text-[11px] uppercase text-muted">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold ${tone}`}>{value}</p>
-    </Panel>
   );
 }

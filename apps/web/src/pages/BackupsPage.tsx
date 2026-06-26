@@ -13,8 +13,11 @@ import {
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { Field, Input } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
+import { StatCard } from "../components/ui/StatCard";
+import { TableShell } from "../components/ui/TableShell";
 import { api, dateLabel, downloadApiFile } from "../lib/api";
 import type { BackupRecord, BackupSummary } from "../types";
 
@@ -53,8 +56,8 @@ function formatBytes(value: number) {
 function typeLabel(type: string) {
   const labels: Record<string, string> = {
     MANUAL: "Manual",
-    AUTOMATICO: "Automatico",
-    PRE_RESTORE: "Pre-restauracao"
+    AUTOMATICO: "Automático",
+    PRE_RESTORE: "Pré-restauração"
   };
   return labels[type] ?? type;
 }
@@ -64,6 +67,10 @@ function statusTone(status: string): "success" | "danger" | "warning" | "neutral
   if (status === "ERRO") return "danger";
   if (status === "PROCESSANDO") return "warning";
   return "neutral";
+}
+
+function backupAvailable(backup: BackupRecord) {
+  return backup.status === "SUCESSO" && backup.size > 0;
 }
 
 export function BackupsPage() {
@@ -112,7 +119,7 @@ export function BackupsPage() {
       setMessage("Backup manual gerado com sucesso.");
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Nao foi possivel gerar backup.");
+      setMessage(error instanceof Error ? error.message : "Não foi possível gerar backup.");
     } finally {
       setActionLoading(false);
     }
@@ -130,7 +137,7 @@ export function BackupsPage() {
       setBackups(response.data);
       setMessage("Politica de backup atualizada.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Nao foi possivel salvar configuracoes.");
+      setMessage(error instanceof Error ? error.message : "Não foi possível salvar configurações.");
     } finally {
       setActionLoading(false);
     }
@@ -150,7 +157,7 @@ export function BackupsPage() {
       setMessage("Backup restaurado. Reinicie a aplicacao para garantir que todos os processos usem o banco restaurado.");
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Nao foi possivel restaurar o backup.");
+      setMessage(error instanceof Error ? error.message : "Não foi possível restaurar o backup.");
     } finally {
       setActionLoading(false);
     }
@@ -166,7 +173,7 @@ export function BackupsPage() {
       setMessage("Backup excluido.");
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Nao foi possivel excluir o backup.");
+      setMessage(error instanceof Error ? error.message : "Não foi possível excluir o backup.");
     } finally {
       setActionLoading(false);
     }
@@ -175,8 +182,8 @@ export function BackupsPage() {
   return (
     <>
       <SectionHeader
-        title="Backup e Restauracao"
-        eyebrow="seguranca dos dados"
+        title="Backup e Restauração"
+        eyebrow="segurança dos dados"
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => void load()} disabled={loading || actionLoading}>
@@ -198,42 +205,15 @@ export function BackupsPage() {
       ) : null}
 
       <div className="mb-4 grid gap-3 lg:grid-cols-3">
-        <Panel className="p-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-              <Clock className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-mono text-[11px] uppercase text-muted">Ultimo backup</p>
-              <p className="mt-1 text-lg font-semibold text-graphite">{lastBackup ? dateTimeLabel(lastBackup.completedAt ?? lastBackup.createdAt) : "-"}</p>
-              <Badge tone={lastBackup ? statusTone(lastBackup.status) : "neutral"}>{lastBackup?.status ?? "Sem registro"}</Badge>
-            </div>
-          </div>
-        </Panel>
-        <Panel className="p-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-              <DatabaseBackup className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-mono text-[11px] uppercase text-muted">Quantidade de backups</p>
-              <p className="mt-1 text-2xl font-semibold text-graphite">{summary.totalBackups}</p>
-              <p className="font-mono text-[11px] uppercase text-muted">{successfulBackups.length} disponiveis</p>
-            </div>
-          </div>
-        </Panel>
-        <Panel className="p-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-              <HardDrive className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-mono text-[11px] uppercase text-muted">Espaco utilizado</p>
-              <p className="mt-1 text-2xl font-semibold text-graphite">{summary.totalSizeLabel}</p>
-              <p className="font-mono text-[11px] uppercase text-muted">{formatBytes(summary.totalSize)}</p>
-            </div>
-          </div>
-        </Panel>
+        <StatCard
+          label="Último backup"
+          value={lastBackup ? dateTimeLabel(lastBackup.completedAt ?? lastBackup.createdAt) : "-"}
+          helper={<Badge tone={lastBackup ? statusTone(lastBackup.status) : "neutral"}>{lastBackup?.status ?? "Sem registro"}</Badge>}
+          icon={Clock}
+          tone={lastBackup ? statusTone(lastBackup.status) : "neutral"}
+        />
+        <StatCard label="Quantidade de backups" value={summary.totalBackups} helper={`${successfulBackups.length} disponíveis`} icon={DatabaseBackup} tone="success" />
+        <StatCard label="Espaço utilizado" value={summary.totalSizeLabel} helper={formatBytes(summary.totalSize)} icon={HardDrive} />
       </div>
 
       <Panel className="mb-4 p-4">
@@ -242,12 +222,12 @@ export function BackupsPage() {
             <ShieldAlert className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="font-semibold text-graphite">Politica de backup automatico</h2>
-            <p className="text-sm text-muted">Retencao aplicada apenas aos backups automaticos.</p>
+            <h2 className="font-semibold text-graphite">Política de backup automático</h2>
+            <p className="text-sm text-muted">Retenção aplicada apenas aos backups automáticos.</p>
           </div>
         </div>
         <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
-          <Field label="Backup automatico">
+          <Field label="Backup automático">
             <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-white/80 px-2">
               {["ativo", "inativo"].map((value) => (
                 <button
@@ -263,14 +243,14 @@ export function BackupsPage() {
               ))}
             </div>
           </Field>
-          <Field label="Horario">
+          <Field label="Horário">
             <Input
               type="time"
               value={settings.backupHorario}
               onChange={(event) => setSettings((current) => ({ ...current, backupHorario: event.target.value }))}
             />
           </Field>
-          <Field label="Retencao automatica">
+          <Field label="Retenção automática">
             <Input
               type="number"
               min={1}
@@ -288,7 +268,7 @@ export function BackupsPage() {
         </div>
       </Panel>
 
-      <Panel className="overflow-hidden">
+      <TableShell>
         {loading ? (
           <div className="space-y-3 p-5">
             {Array.from({ length: 5 }).map((_, index) => (
@@ -296,11 +276,7 @@ export function BackupsPage() {
             ))}
           </div>
         ) : backups.length === 0 ? (
-          <div className="p-8 text-center">
-            <DatabaseBackup className="mx-auto h-10 w-10 text-civic" />
-            <h2 className="mt-3 text-lg font-semibold text-graphite">Nenhum backup registrado</h2>
-            <p className="mt-1 text-sm text-muted">Gere o primeiro backup manual para iniciar o historico.</p>
-          </div>
+          <EmptyState icon={DatabaseBackup} title="Nenhum backup registrado" description="Gere o primeiro backup manual para iniciar o histórico." />
         ) : (
           <div className="overflow-auto">
             <table className="min-w-full divide-y divide-line text-left">
@@ -310,32 +286,39 @@ export function BackupsPage() {
                   <th className="px-4 py-3">Tipo</th>
                   <th className="px-4 py-3">Tamanho</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Usuario</th>
-                  <th className="px-4 py-3 text-right">Acoes</th>
+                  <th className="px-4 py-3">Usuário</th>
+                  <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {backups.map((backup) => (
+                {backups.map((backup) => {
+                  const available = backupAvailable(backup);
+                  return (
                   <tr key={backup.id} className="transition hover:bg-white/70">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-graphite">{dateTimeLabel(backup.completedAt ?? backup.createdAt)}</p>
                       <p className="font-mono text-[11px] text-muted">{backup.filename}</p>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs uppercase text-muted">{typeLabel(backup.type)}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-graphite">{formatBytes(backup.size)}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-mono text-xs text-graphite">{formatBytes(backup.size)}</p>
+                      {!available ? (
+                        <p className="mt-1 font-mono text-[10px] uppercase text-muted">Indisponível para restauração</p>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3">
                       <Badge tone={statusTone(backup.status)}>{backup.status}</Badge>
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-sm font-semibold text-graphite">{backup.user?.name ?? "Sistema"}</p>
-                      <p className="font-mono text-[11px] text-muted">{backup.user?.email ?? "automatico"}</p>
+                      <p className="font-mono text-[11px] text-muted">{backup.user?.email ?? "automático"}</p>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={backup.status !== "SUCESSO"}
+                          disabled={!available}
                           onClick={() => void downloadApiFile(`/api/backups/${backup.id}/download`, backup.filename)}
                         >
                           <Download className="h-4 w-4" />
@@ -343,7 +326,7 @@ export function BackupsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={backup.status !== "SUCESSO"}
+                          disabled={!available}
                           onClick={() => {
                             setRestoreTarget(backup);
                             setRestoreConfirm("");
@@ -357,22 +340,23 @@ export function BackupsPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </Panel>
+      </TableShell>
 
       <Dialog open={Boolean(restoreTarget)} title="Restaurar backup" onClose={() => setRestoreTarget(null)}>
         <div className="space-y-4">
           <div className="rounded-md border border-amber/30 bg-amber/10 p-4 text-sm text-graphite">
-            A restauracao substituira os dados atuais do sistema. Deseja continuar?
+            A restauração substituirá os dados atuais do sistema. Deseja continuar?
           </div>
           <p className="font-mono text-xs text-muted">
             Backup selecionado: <span className="text-graphite">{restoreTarget?.filename}</span>
           </p>
-          <Field label="Confirmacao obrigatoria">
+          <Field label="Confirmação obrigatória">
             <Input
               value={restoreConfirm}
               onChange={(event) => setRestoreConfirm(event.target.value)}
@@ -391,7 +375,7 @@ export function BackupsPage() {
 
       <Dialog open={Boolean(deleteTarget)} title="Excluir backup" onClose={() => setDeleteTarget(null)}>
         <div className="space-y-4">
-          <p className="text-sm text-muted">O arquivo sera removido do historico e do diretorio protegido.</p>
+          <p className="text-sm text-muted">O arquivo será removido do histórico e do diretório protegido.</p>
           <p className="font-mono text-xs text-graphite">{deleteTarget?.filename}</p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeleteTarget(null)}>Cancelar</Button>

@@ -7,11 +7,14 @@ Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use est
 - [Arquitetura do sistema](tecnico/arquitetura.md)
 - [Primeiro acesso com agentes locais](tecnico/primeiro-acesso-com-agentes.md)
 - [Execucao local e scripts](tecnico/execucao-local.md)
+- [Exemplos de comandos](tecnico/comandos-exemplos.md)
+- [Comandos do Caveman Code](tecnico/caveman-code-comandos.md)
 - [Agente local de desenvolvimento](tecnico/agente-local.md)
 - [Politica Zero Mock](tecnico/politica-zero-mock.md)
 - [Modelo de dados](tecnico/modelo-de-dados.md)
 - [API REST](tecnico/api-rest.md)
 - [Frontend e UX](tecnico/frontend-ux.md)
+- [QA operacional por fase](tecnico/qa-operacional.md)
 - [Modelo para novos documentos de modulo](modelo-de-modulo.md)
 
 ## Modulos

@@ -158,6 +158,10 @@ function textOrNull(value: string) {
   return trimmed ? trimmed : null;
 }
 
+function assetCategoryLabel(asset: Asset) {
+  return asset.categoryRef ? `${asset.categoryRef.code} - ${asset.categoryRef.name}` : asset.category;
+}
+
 function requiredField(value: string, label: string) {
   const trimmed = value.trim();
   if (!trimmed) throw new Error(`${label} e obrigatorio.`);
@@ -330,7 +334,7 @@ export function AssetDetailPage() {
     }
 
     return {
-      code: requiredField(editForm.code, "Codigo patrimonial"),
+      code: requiredField(editForm.code, "Código patrimonial"),
       name: requiredField(editForm.name, "Nome do bem"),
       ...(editForm.categoryId
         ? { categoryId: requiredField(editForm.categoryId, "Categoria") }
@@ -365,7 +369,7 @@ export function AssetDetailPage() {
       setEditing(false);
       setMessage("Bem atualizado.");
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : "Nao foi possivel atualizar o bem.");
+      setEditError(error instanceof Error ? error.message : "Não foi possível atualizar o bem.");
     } finally {
       setSavingEdit(false);
     }
@@ -462,7 +466,7 @@ export function AssetDetailPage() {
           <div className="flex flex-wrap gap-2">
             <Badge tone={statusTone(asset.status)}>{asset.status}</Badge>
             <Badge>{asset.conservation}</Badge>
-            <Badge>{asset.category}</Badge>
+            <Badge>{assetCategoryLabel(asset)}</Badge>
           </div>
           <dl className="mt-5 space-y-3 text-sm">
             <InfoRow label="Departamento" value={asset.department.name} />
@@ -515,7 +519,7 @@ export function AssetDetailPage() {
                   <Spec label="Marca" value={asset.brand ?? "-"} />
                   <Spec label="Modelo" value={asset.model ?? "-"} />
                   <Spec label="Fornecedor" value={asset.supplier ?? "-"} />
-                  <Spec label="Categoria" value={asset.category} />
+                  <Spec label="Categoria" value={assetCategoryLabel(asset)} />
                   <Spec label="Número de série" value={asset.serialNumber ?? "-"} />
                   <Spec label="Número do patrimônio" value={asset.code} />
                   <Spec label="Conservação" value={asset.conservation} />

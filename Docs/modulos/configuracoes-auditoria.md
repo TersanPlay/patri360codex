@@ -1,61 +1,97 @@
-# Modulo: Configuracoes e Auditoria
+# Módulo: Configurações e Auditoria
 
 ## Objetivo
 
-Centralizar parametros do sistema e permitir rastreabilidade de eventos operacionais.
+Centralizar parâmetros do sistema e permitir rastreabilidade operacional com filtros reais, paginação, detalhe de evento e exportação por relatório.
 
 ## Telas
 
-- Configuracoes: `/app/configuracoes`
+- Configurações: `/app/configuracoes`
 - Auditoria: `/app/auditoria`
 
-## Configuracoes
+## Configurações
 
-Secoes usadas na UI:
+As configurações são persistidas em `Setting`, normalizadas pelo backend e auditadas como evento `UPDATE` na entidade `Setting`.
+
+Seções usadas na UI:
 
 - Perfil
-- Notificacoes
-- Seguranca
+- Notificações
+- Segurança
 - Sistema
-- Aparencia
+- Aparência
 
-As configuracoes sao persistidas em `Setting` e normalizadas pelo backend antes de salvar.
+### Aplicado agora
 
-Comportamentos aplicados:
+Estas chaves já alteram comportamento real do sistema:
 
-- `perfil.orgao` e `perfil.unidadeGestora`: aparecem no shell autenticado.
-- `sistema.codigoPrefixo`: usado na geracao automatica de codigo patrimonial.
+- `perfil.orgao`: aparece em relatórios, cabeçalhos e identificação institucional.
+- `perfil.unidadeGestora`: referência administrativa padrão.
+- `perfil.responsavelPatrimonio`: referência operacional para relatórios e conferências.
+- `notificacoes.push`, `notificacoes.alertaManutencao`, `notificacoes.alertaInventario`: controlam alertas internos no app.
+- `seguranca.sessaoHoras`: define expiração do JWT e do cookie de sessão no login.
+- `seguranca.exigirMfaGestores`: exige etapa MFA para Admin/Gestor quando MFA estiver configurado.
+- `seguranca.politicaSenha`: valida novas senhas em reset, usuários e agentes locais.
+- `sistema.codigoPrefixo`: usado na geração automática de código patrimonial.
 - `sistema.etiquetaPadrao`: usado como template inicial de QR Codes.
-- `sistema.formatoRelatorio`: usado como formato inicial em relatorios.
-- `sistema.bloquearInventarioConcluido`: controla se inventario concluido fica somente leitura.
-- `seguranca.sessaoHoras`: define expiracao do JWT e do cookie de sessao no login.
-- `seguranca.politicaSenha`: valida reset local e senha criada/redefinida por admin.
-- `seguranca.exigirMfaGestores`: exige etapa MFA para Admin/Gestor que ja possuem segredo MFA configurado.
-- `notificacoes.push`, `alertaManutencao` e `alertaInventario`: controlam o badge de alertas no header.
-- `aparencia.background`, `accentColor`, `densidade` e `fonteTecnica`: aplicam variaveis visuais globais.
+- `sistema.formatoRelatorio`: usado como formato inicial em relatórios.
+- `sistema.bloquearInventarioConcluido`: mantém inventários concluídos/cancelados somente leitura.
+- `sistema.backupAutomatico`: ativa ou pausa a rotina diária de backup enquanto a API está ligada.
+- `sistema.backupHorario`: define o horário do backup automático.
+- `sistema.backupRetencao`: define a retenção de backups automáticos.
+- `aparencia.background`, `aparencia.accentColor`, `aparencia.densidade`, `aparencia.fonteTecnica`: aplicam variáveis visuais globais.
+
+### Preparado
+
+Estas chaves aparecem no painel para deixar o produto preparado, mas não enviam mensagens externas nesta fase:
+
+- `notificacoes.email`
+- `notificacoes.whatsapp`
 
 ## Auditoria
 
-A tela de auditoria permite consultar eventos por acao, entidade, usuario, periodo e busca textual. Tambem possui exportacao CSV no frontend.
+`GET /api/audit` aplica filtros no backend e retorna:
 
-## API
+- `data`: eventos da página atual.
+- `meta`: paginação com `page`, `pageSize`, `total` e `pageCount`.
+- `facets`: ações, entidades e usuários disponíveis no tenant.
 
-- `GET /api/settings`
-- `PUT /api/settings`
-- `GET /api/audit`
+Filtros disponíveis:
 
-## Modelos
+- `search`
+- `action`
+- `entity`
+- `userId`
+- `dateFrom`
+- `dateTo`
+- `sensitive`
+- `page`
+- `pageSize`
 
-- `Setting`
-- `AuditLog`
-- `User`
-- `Tenant`
+O parâmetro legado `take` continua compatível para clientes antigos.
 
-## Permissoes
+### Eventos sensíveis
 
-- Configuracoes: leitura autenticada; escrita apenas Admin.
+São destacados como sensíveis eventos ligados a:
+
+- login/logout, senha e MFA;
+- backup e restauração;
+- categorias e geração de código patrimonial;
+- baixa ou exclusão lógica;
+- transferência;
+- manutenção;
+- inventário;
+- configurações.
+
+## Exportação
+
+A tela de auditoria exporta via `/api/reports/generate` com `type: "audit"`, usando os mesmos filtros ativos. Os formatos suportados são PDF, CSV e XLSX.
+
+## Permissões
+
+- Configurações: leitura autenticada; escrita apenas Admin.
 - Auditoria: Admin e Gestor.
 
-## Pontos de Atencao
+## Pontos de Atenção
 
-Canais externos como Email e WhatsApp ainda sao chaves operacionais preparadas para integracao futura; o sistema nao envia mensagens externas sem provedor configurado.
+Email e WhatsApp seguem como configurações preparadas. O envio externo só deve ser ligado quando houver provedor, credenciais e auditoria de falha/sucesso configurados.

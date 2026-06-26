@@ -43,6 +43,13 @@ Controlar o ciclo de vida dos bens, desde cadastro ate baixa, anexos, movimentac
 - `Maintenance`
 - `InventoryItem`
 
+## Categorias nos filtros
+
+- A fonte oficial de categoria e `Asset.categoryId` / `Asset.categoryRef`.
+- A tela `/app/bens` e a pagina de bens por departamento enviam `categoryId` quando a categoria foi cadastrada no modulo Categorias.
+- Bens antigos sem `categoryId` continuam filtraveis por `category` textual como legado.
+- Na exibicao, o sistema prefere `categoryRef.code + categoryRef.name` e usa `Asset.category` somente como fallback historico.
+
 ## Auditoria
 
 Criacao, geracao de codigo, edicao, upload, transferencia e baixa geram eventos.

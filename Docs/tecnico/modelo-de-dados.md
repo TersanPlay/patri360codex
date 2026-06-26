@@ -62,3 +62,5 @@ A sigla `PAT` vem de `Setting.sistema.codigoPrefixo`. A sigla do orgao vem do no
 `AssetCodeSequence` usa `scope = GLOBAL` para manter uma sequencia numerica continua por `tenantId`. Ao criar um bem, o sequencial e incrementado em transacao e nao volta a ser usado, mesmo quando a categoria ou o ano mudam. Registros antigos por categoria/ano podem permanecer como legado, mas a nova geracao usa apenas o contador global.
 
 Categorias desativadas preservam bens historicos, mas nao podem gerar novos codigos patrimoniais.
+
+Filtros e relatorios devem preferir `categoryId` para categorias oficiais. O campo textual `Asset.category` permanece como snapshot e fallback para bens legados ou registros ainda nao vinculados a `AssetCategory`.

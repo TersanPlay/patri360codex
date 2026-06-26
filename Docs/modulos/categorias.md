@@ -59,6 +59,8 @@ INF = Sigla Categoria
 - A acao `Excluir` e logica: a categoria fica inativa, mas bens e historico permanecem preservados.
 - Categorias inativas podem ser reativadas pela coluna `Acoes`.
 - Bens antigos com categoria textual continuam visiveis como legado ate serem vinculados a uma categoria real.
+- Filtros operacionais e relatorios usam `categoryId` para categorias reais e so usam texto quando o bem ainda for legado.
+- Exportacoes devem exibir a categoria real como `SIGLA - NOME`, preservando o snapshot textual apenas quando `categoryRef` nao existir.
 
 ## API
 

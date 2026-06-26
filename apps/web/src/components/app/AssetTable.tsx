@@ -13,6 +13,10 @@ function statusTone(status: string) {
   return "neutral";
 }
 
+function categoryLabel(asset: Asset) {
+  return asset.categoryRef ? `${asset.categoryRef.code} - ${asset.categoryRef.name}` : asset.category;
+}
+
 export function AssetTable({ assets }: { assets: Asset[] }) {
   return (
     <Panel className="overflow-hidden">
@@ -35,7 +39,7 @@ export function AssetTable({ assets }: { assets: Asset[] }) {
                 <td className="px-4 py-3 font-mono text-xs text-civic">{asset.code}</td>
                 <td className="px-4 py-3">
                   <p className="font-semibold">{asset.name}</p>
-                  <p className="text-sm text-muted">{asset.category}</p>
+                  <p className="text-sm text-muted">{categoryLabel(asset)}</p>
                 </td>
                 <td className="px-4 py-3 text-sm text-muted">{asset.department?.name}</td>
                 <td className="px-4 py-3">

@@ -18,29 +18,75 @@ const transferInclude = {
   toDepartment: true
 };
 
+function parsePagination(query: Record<string, string | undefined>) {
+  const rawPage = Number(query.page ?? 1);
+  const rawPageSize = Number(query.pageSize ?? 10);
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const pageSize = Number.isInteger(rawPageSize) && rawPageSize > 0 ? Math.min(rawPageSize, 100) : 10;
+  return { page, pageSize, skip: (page - 1) * pageSize };
+}
+
+function parseDateBoundary(value: string | undefined, endOfDay = false) {
+  if (!value) return null;
+  const date = new Date(`${value}T${endOfDay ? "23:59:59" : "00:00:00"}`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function canCancelTransfer(user: { id: string; role: string } | undefined, requestedById: string) {
+  return user?.id === requestedById || user?.role === roles.admin || user?.role === roles.gestor;
+}
+
 transfersRouter.get(
   "/",
   asyncHandler(async (req, res) => {
-    const { status, search } = req.query as Record<string, string | undefined>;
-    const data = await prisma.transferRequest.findMany({
-      where: {
-        tenantId: req.user!.tenantId,
-        ...(status ? { status } : {}),
-        ...(search
-          ? {
-              OR: [
-                { reason: { contains: search } },
-                { asset: { name: { contains: search } } },
-                { asset: { code: { contains: search } } },
-                { toDepartment: { name: { contains: search } } }
-              ]
+    const { status, search, fromDepartmentId, toDepartmentId, dateFrom, dateTo } = req.query as Record<string, string | undefined>;
+    const from = parseDateBoundary(dateFrom);
+    const to = parseDateBoundary(dateTo, true);
+    if ((dateFrom && !from) || (dateTo && !to)) {
+      res.status(400).json({ error: "Periodo de transferencia invalido." });
+      return;
+    }
+    const { page, pageSize, skip } = parsePagination(req.query as Record<string, string | undefined>);
+    const where = {
+      tenantId: req.user!.tenantId,
+      ...(status ? { status } : {}),
+      ...(fromDepartmentId ? { fromDepartmentId } : {}),
+      ...(toDepartmentId ? { toDepartmentId } : {}),
+      ...(from || to
+        ? {
+            createdAt: {
+              ...(from ? { gte: from } : {}),
+              ...(to ? { lte: to } : {})
             }
-          : {})
-      },
-      include: transferInclude,
-      orderBy: { createdAt: "desc" }
-    });
-    res.json({ data });
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { reason: { contains: search } },
+              { notes: { contains: search } },
+              { reviewNotes: { contains: search } },
+              { asset: { name: { contains: search } } },
+              { asset: { code: { contains: search } } },
+              { fromDepartment: { name: { contains: search } } },
+              { toDepartment: { name: { contains: search } } },
+              { requestedBy: { name: { contains: search } } },
+              { reviewedBy: { name: { contains: search } } }
+            ]
+          }
+        : {})
+    };
+    const [total, data] = await prisma.$transaction([
+      prisma.transferRequest.count({ where }),
+      prisma.transferRequest.findMany({
+        where,
+        include: transferInclude,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: pageSize
+      })
+    ]);
+    res.json({ data, meta: { page, pageSize, total, pageCount: Math.max(1, Math.ceil(total / pageSize)) } });
   })
 );
 
@@ -54,6 +100,10 @@ transfersRouter.post(
 
     if (!asset || !destination) {
       res.status(404).json({ error: "Bem ou departamento destino nao encontrado." });
+      return;
+    }
+    if (asset.departmentId === destination.id) {
+      res.status(400).json({ error: "Departamento destino deve ser diferente da origem atual do bem." });
       return;
     }
 
@@ -145,6 +195,18 @@ transfersRouter.post(
   requireRole([roles.admin, roles.gestor]),
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
+    const transfer = await prisma.transferRequest.findFirst({
+      where: { id, tenantId: req.user!.tenantId },
+      include: transferInclude
+    });
+    if (!transfer) {
+      res.status(404).json({ error: "Solicitacao de transferencia nao encontrada." });
+      return;
+    }
+    if (transfer.status !== "PENDENTE") {
+      res.status(409).json({ error: "Apenas solicitacoes pendentes podem ser rejeitadas." });
+      return;
+    }
     const data = await prisma.transferRequest.update({
       where: { id },
       data: {
@@ -170,9 +232,30 @@ transfersRouter.post(
   "/:id/cancel",
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
+    const transfer = await prisma.transferRequest.findFirst({
+      where: { id, tenantId: req.user!.tenantId },
+      include: transferInclude
+    });
+    if (!transfer) {
+      res.status(404).json({ error: "Solicitacao de transferencia nao encontrada." });
+      return;
+    }
+    if (transfer.status !== "PENDENTE") {
+      res.status(409).json({ error: "Apenas solicitacoes pendentes podem ser canceladas." });
+      return;
+    }
+    if (!canCancelTransfer(req.user, transfer.requestedById)) {
+      res.status(403).json({ error: "Apenas o solicitante, Admin ou Gestor podem cancelar esta transferencia." });
+      return;
+    }
     const data = await prisma.transferRequest.update({
       where: { id },
-      data: { status: "CANCELADA", reviewNotes: req.body.reviewNotes },
+      data: {
+        status: "CANCELADA",
+        reviewedById: req.user!.id,
+        reviewedAt: new Date(),
+        reviewNotes: req.body.reviewNotes
+      },
       include: transferInclude
     });
     await auditLog({
@@ -200,22 +283,41 @@ transfersRouter.get(
     }
 
     const doc = new PDFDocument({ margin: 42, size: "A4" });
+    const tenant = await prisma.tenant.findUnique({ where: { id: req.user!.tenantId } });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename=\"termo-transferencia-${id}.pdf\"`);
     doc.pipe(res);
-    doc.fontSize(18).text("Termo de Transferencia Patrimonial");
+    doc.fontSize(10).fillColor("#0f766e").text(tenant?.name ?? "Patrimonio360", { align: "right" });
+    doc.moveDown(0.5);
+    doc.fillColor("#111827").fontSize(18).text("Termo de Transferencia Patrimonial");
+    doc.fontSize(10).fillColor("#6b7280").text(`Emitido em ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date())}`);
     doc.moveDown();
-    doc.fontSize(11).text(`Status: ${transfer.status}`);
-    doc.text(`Bem: ${transfer.asset.code} - ${transfer.asset.name}`);
-    doc.text(`Origem: ${transfer.fromDepartment?.name ?? "Sem origem"}`);
+    doc.fillColor("#111827").fontSize(12).text("Identificacao do bem", { underline: true });
+    doc.moveDown(0.4);
+    doc.fontSize(11).text(`Codigo patrimonial: ${transfer.asset.code}`);
+    doc.text(`Bem: ${transfer.asset.name}`);
+    doc.text(`Status da solicitacao: ${transfer.status}`);
+    doc.moveDown();
+    doc.fontSize(12).text("Movimentacao", { underline: true });
+    doc.moveDown(0.4);
+    doc.fontSize(11).text(`Origem: ${transfer.fromDepartment?.name ?? "Sem origem registrada"}`);
     doc.text(`Destino: ${transfer.toDepartment.name}`);
     doc.text(`Motivo: ${transfer.reason}`);
-    doc.text(`Solicitante: ${transfer.requestedBy.name}`);
-    doc.text(`Avaliador: ${transfer.reviewedBy?.name ?? "Pendente"}`);
+    if (transfer.notes) doc.text(`Observacoes: ${transfer.notes}`);
+    doc.moveDown();
+    doc.fontSize(12).text("Responsaveis", { underline: true });
+    doc.moveDown(0.4);
+    doc.fontSize(11).text(`Solicitante: ${transfer.requestedBy.name} (${transfer.requestedBy.email})`);
+    doc.text(`Solicitado em: ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(transfer.createdAt)}`);
+    doc.text(`Avaliador: ${transfer.reviewedBy ? `${transfer.reviewedBy.name} (${transfer.reviewedBy.email})` : "Pendente"}`);
+    doc.text(`Avaliacao em: ${transfer.reviewedAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(transfer.reviewedAt) : "Pendente"}`);
+    if (transfer.reviewNotes) doc.text(`Parecer: ${transfer.reviewNotes}`);
     doc.moveDown();
     doc.text("Assinatura origem: ______________________________");
     doc.moveDown();
     doc.text("Assinatura destino: _____________________________");
+    doc.moveDown();
+    doc.text("Assinatura patrimonio: __________________________");
     doc.end();
   })
 );

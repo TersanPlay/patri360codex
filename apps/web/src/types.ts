@@ -1,5 +1,12 @@
 export type Role = "ADMIN" | "GESTOR" | "USUARIO";
 
+export type PageMeta = {
+  page: number;
+  pageSize: number;
+  total: number;
+  pageCount: number;
+};
+
 export type User = {
   id: string;
   name: string;
@@ -198,6 +205,8 @@ export type ReportSummaryItem = {
   value: string | number | boolean | null;
 };
 
+export type ReportCategoryOption = Pick<AssetCategory, "id" | "name" | "code" | "active">;
+
 export type GeneratedReportResponse = {
   title: string;
   report: GeneratedReport;
@@ -210,6 +219,8 @@ export type GeneratedReportResponse = {
 export type ReportOptions = {
   departments: Pick<Department, "id" | "name">[];
   categories: string[];
+  assetCategories?: ReportCategoryOption[];
+  legacyCategories?: string[];
   auditActions: string[];
   auditEntities: string[];
 };
@@ -252,7 +263,20 @@ export type AuditLog = {
   entityId?: string | null;
   metadata?: string | null;
   createdAt: string;
-  user?: Pick<User, "name" | "email"> | null;
+  sensitive?: boolean;
+  user?: Pick<User, "id" | "name" | "email"> | null;
+};
+
+export type AuditFacets = {
+  actions: string[];
+  entities: string[];
+  users: Pick<User, "id" | "name" | "email">[];
+};
+
+export type AuditResponse = {
+  data: AuditLog[];
+  meta: PageMeta;
+  facets: AuditFacets;
 };
 
 export type SearchResult = {

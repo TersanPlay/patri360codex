@@ -94,6 +94,7 @@ assetsRouter.get(
       search,
       departmentId,
       status,
+      categoryId,
       category,
       conservation,
       supplier,
@@ -106,6 +107,7 @@ assetsRouter.get(
     const filters: Prisma.AssetWhereInput[] = [{ tenantId: req.user!.tenantId }];
     if (departmentId) filters.push({ departmentId });
     if (status) filters.push({ status });
+    if (categoryId) filters.push({ categoryId });
     if (category) {
       filters.push({
         OR: [

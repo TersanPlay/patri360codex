@@ -1,5 +1,7 @@
 import PDFDocument from "pdfkit";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { buildAuditWhere, isSensitiveAuditEvent, text } from "./audit-filters.js";
 import { inventoryProgress } from "./serializers.js";
 import { renderXlsx } from "./xlsx.js";
 
@@ -97,12 +99,12 @@ export async function reportFilterOptions(tenantId: string) {
       orderBy: { name: "asc" }
     }),
     prisma.assetCategory.findMany({
-      where: { tenantId, active: true },
-      select: { name: true },
-      orderBy: { name: "asc" }
+      where: { tenantId },
+      select: { id: true, name: true, code: true, active: true },
+      orderBy: [{ active: "desc" }, { name: "asc" }]
     }),
     prisma.asset.findMany({
-      where: { tenantId },
+      where: { tenantId, categoryId: null },
       select: { category: true },
       distinct: ["category"],
       orderBy: { category: "asc" }
@@ -122,12 +124,18 @@ export async function reportFilterOptions(tenantId: string) {
   ]);
   const categoryNames = new Set<string>();
   categories.forEach((item) => categoryNames.add(item.name));
+  const legacyCategoryNames = new Set<string>();
   legacyCategories.forEach((item) => {
-    if (item.category) categoryNames.add(item.category);
+    if (item.category) {
+      categoryNames.add(item.category);
+      legacyCategoryNames.add(item.category);
+    }
   });
 
   return {
     departments,
+    assetCategories: categories,
+    legacyCategories: Array.from(legacyCategoryNames).sort((a, b) => a.localeCompare(b, "pt-BR")),
     categories: Array.from(categoryNames).sort((a, b) => a.localeCompare(b, "pt-BR")),
     auditActions: auditActions.map((item) => item.action).filter(Boolean),
     auditEntities: auditEntities.map((item) => item.entity).filter(Boolean)
@@ -260,6 +268,27 @@ function normalizeFilters(rawFilters: ReportFilters) {
   return filters;
 }
 
+function assetCategoryFilter(filters: ReportFilters): Prisma.AssetWhereInput {
+  const categoryId = text(filters.categoryId);
+  if (categoryId) return { categoryId };
+
+  const category = text(filters.category);
+  if (!category) return {};
+
+  return {
+    OR: [
+      { category },
+      { categoryRef: { is: { id: category } } },
+      { categoryRef: { is: { code: category } } },
+      { categoryRef: { is: { name: category } } }
+    ]
+  };
+}
+
+function assetCategoryLabel(asset: { category: string; categoryRef?: { code: string; name: string } | null }) {
+  return asset.categoryRef ? `${asset.categoryRef.code} - ${asset.categoryRef.name}` : asset.category;
+}
+
 async function buildAssetsReport(tenantId: string, filters: ReportFilters): Promise<ReportResult> {
   const range = dateRange(filters);
   const assets = await prisma.asset.findMany({
@@ -267,7 +296,7 @@ async function buildAssetsReport(tenantId: string, filters: ReportFilters): Prom
       tenantId,
       ...(text(filters.departmentId) ? { departmentId: text(filters.departmentId) } : {}),
       ...(text(filters.status) ? { status: text(filters.status) } : {}),
-      ...(text(filters.category) ? { category: text(filters.category) } : {}),
+      ...assetCategoryFilter(filters),
       ...(text(filters.conservation) ? { conservation: text(filters.conservation) } : {}),
       ...(filters.hasFiles === "true" ? { files: { some: {} } } : {}),
       ...(filters.hasFiles === "false" ? { files: { none: {} } } : {}),
@@ -285,6 +314,8 @@ async function buildAssetsReport(tenantId: string, filters: ReportFilters): Prom
               { code: { contains: text(filters.search) } },
               { name: { contains: text(filters.search) } },
               { category: { contains: text(filters.search) } },
+              { categoryRef: { is: { name: { contains: text(filters.search) } } } },
+              { categoryRef: { is: { code: { contains: text(filters.search)?.toUpperCase() } } } },
               { serialNumber: { contains: text(filters.search) } },
               { supplier: { contains: text(filters.search) } },
               { brand: { contains: text(filters.search) } },
@@ -294,7 +325,7 @@ async function buildAssetsReport(tenantId: string, filters: ReportFilters): Prom
           }
         : {})
     },
-    include: { department: true, _count: { select: { files: true } } },
+    include: { department: true, categoryRef: true, _count: { select: { files: true } } },
     orderBy: { updatedAt: "desc" }
   });
 
@@ -316,7 +347,7 @@ async function buildAssetsReport(tenantId: string, filters: ReportFilters): Prom
     rows: assets.map((asset) => ({
       codigo: asset.code,
       bem: asset.name,
-      categoria: asset.category,
+      categoria: assetCategoryLabel(asset),
       departamento: asset.department.name,
       status: label(asset.status, statusLabels),
       conservacao: label(asset.conservation, conservationLabels),
@@ -331,7 +362,7 @@ async function buildAssetsReport(tenantId: string, filters: ReportFilters): Prom
       { label: "Baixados", value: assets.filter((asset) => asset.status === "BAIXADO").length },
       { label: "Valor patrimonial", value: assets.reduce((total, asset) => total + asset.value, 0) }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
@@ -404,7 +435,7 @@ async function buildDepartmentsReport(tenantId: string, filters: ReportFilters):
       { label: "Bens vinculados", value: rows.reduce((total, row) => total + Number(row.bens), 0) },
       { label: "Valor patrimonial", value: rows.reduce((total, row) => total + Number(row.valor), 0) }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
@@ -415,7 +446,7 @@ async function buildMaintenanceReport(tenantId: string, filters: ReportFilters):
       asset: {
         tenantId,
         ...(text(filters.departmentId) ? { departmentId: text(filters.departmentId) } : {}),
-        ...(text(filters.category) ? { category: text(filters.category) } : {})
+        ...assetCategoryFilter(filters)
       },
       ...(text(filters.status) ? { status: text(filters.status) } : {}),
       ...(text(filters.urgency) ? { urgency: text(filters.urgency) } : {}),
@@ -434,12 +465,15 @@ async function buildMaintenanceReport(tenantId: string, filters: ReportFilters):
               { technician: { contains: text(filters.search) } },
               { description: { contains: text(filters.search) } },
               { asset: { name: { contains: text(filters.search) } } },
-              { asset: { code: { contains: text(filters.search) } } }
+              { asset: { code: { contains: text(filters.search) } } },
+              { asset: { category: { contains: text(filters.search) } } },
+              { asset: { categoryRef: { is: { name: { contains: text(filters.search) } } } } },
+              { asset: { categoryRef: { is: { code: { contains: text(filters.search)?.toUpperCase() } } } } }
             ]
           }
         : {})
     },
-    include: { asset: { include: { department: true } } },
+    include: { asset: { include: { department: true, categoryRef: true } } },
     orderBy: { createdAt: "desc" }
   });
 
@@ -449,6 +483,7 @@ async function buildMaintenanceReport(tenantId: string, filters: ReportFilters):
     columns: [
       { key: "bem", label: "Bem", width: 24 },
       { key: "codigo", label: "Código", width: 14 },
+      { key: "categoria", label: "Categoria", width: 16 },
       { key: "departamento", label: "Departamento", width: 22 },
       { key: "tipo", label: "Tipo", width: 13 },
       { key: "urgencia", label: "Urgência", width: 12 },
@@ -460,6 +495,7 @@ async function buildMaintenanceReport(tenantId: string, filters: ReportFilters):
     rows: items.map((item) => ({
       bem: item.asset.name,
       codigo: item.asset.code,
+      categoria: assetCategoryLabel(item.asset),
       departamento: item.asset.department.name,
       tipo: item.type,
       urgencia: item.urgency,
@@ -474,7 +510,7 @@ async function buildMaintenanceReport(tenantId: string, filters: ReportFilters):
       { label: "Urgência alta", value: items.filter((item) => item.urgency === "ALTA" || item.urgency === "CRITICA").length },
       { label: "Custo previsto", value: items.reduce((total, item) => total + item.cost, 0) }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
@@ -542,7 +578,7 @@ async function buildInventoryReport(tenantId: string, filters: ReportFilters): P
       { label: "Concluídos", value: inventories.filter((item) => item.status === "CONCLUIDO").length },
       { label: "Cancelados", value: inventories.filter((item) => item.status === "CANCELADO").length }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
@@ -614,37 +650,13 @@ async function buildTransfersReport(tenantId: string, filters: ReportFilters): P
       { label: "Pendentes", value: transfers.filter((item) => item.status === "PENDENTE").length },
       { label: "Aprovadas", value: transfers.filter((item) => item.status === "APROVADA").length }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
 async function buildAuditReport(tenantId: string, filters: ReportFilters): Promise<ReportResult> {
-  const range = dateRange(filters);
   const logs = await prisma.auditLog.findMany({
-    where: {
-      tenantId,
-      ...(text(filters.action) ? { action: text(filters.action) } : {}),
-      ...(text(filters.entity) ? { entity: text(filters.entity) } : {}),
-      ...(range
-        ? {
-            createdAt: {
-              ...(range.from ? { gte: range.from } : {}),
-              ...(range.to ? { lte: range.to } : {})
-            }
-          }
-        : {}),
-      ...(text(filters.search)
-        ? {
-            OR: [
-              { action: { contains: text(filters.search) } },
-              { entity: { contains: text(filters.search) } },
-              { metadata: { contains: text(filters.search) } },
-              { user: { name: { contains: text(filters.search) } } },
-              { user: { email: { contains: text(filters.search) } } }
-            ]
-          }
-        : {})
-    },
+    where: buildAuditWhere(tenantId, filters),
     include: { user: { select: { name: true, email: true } } },
     orderBy: { createdAt: "desc" },
     take: 500
@@ -658,6 +670,7 @@ async function buildAuditReport(tenantId: string, filters: ReportFilters): Promi
       { key: "acao", label: "Ação", width: 14 },
       { key: "entidade", label: "Entidade", width: 16 },
       { key: "usuario", label: "Usuário", width: 24 },
+      { key: "sensivel", label: "Sensível", width: 12 },
       { key: "registro", label: "Registro", width: 24 },
       { key: "metadados", label: "Metadados", width: 45 }
     ],
@@ -666,22 +679,25 @@ async function buildAuditReport(tenantId: string, filters: ReportFilters): Promi
       acao: log.action,
       entidade: log.entity,
       usuario: log.user ? `${log.user.name} (${log.user.email})` : "Sistema",
+      sensivel: isSensitiveAuditEvent(log.action, log.entity) ? "Sim" : "Não",
       registro: log.entityId ?? "-",
       metadados: log.metadata ?? "-"
     })),
     summary: [
       { label: "Eventos", value: logs.length },
+      { label: "Eventos sensíveis", value: logs.filter((log) => isSensitiveAuditEvent(log.action, log.entity)).length },
       { label: "Usuários envolvidos", value: new Set(logs.map((log) => log.user?.email ?? "sistema")).size }
     ],
-    appliedFilters: appliedFilters(filters)
+    appliedFilters: await appliedFilters(tenantId, filters)
   };
 }
 
-function appliedFilters(filters: ReportFilters) {
+async function appliedFilters(tenantId: string, filters: ReportFilters) {
   const labels: Record<string, string> = {
     search: "Busca",
     departmentId: "Departamento",
     status: "Status",
+    categoryId: "Categoria",
     category: "Categoria",
     conservation: "Conservação",
     urgency: "Urgência",
@@ -689,19 +705,39 @@ function appliedFilters(filters: ReportFilters) {
     dateFrom: "De",
     dateTo: "Até",
     action: "Ação",
-    entity: "Entidade"
+    entity: "Entidade",
+    userId: "Usuário",
+    sensitive: "Sensível"
+  };
+  const [department, category, user] = await Promise.all([
+    text(filters.departmentId)
+      ? prisma.department.findFirst({ where: { id: text(filters.departmentId), tenantId }, select: { name: true } })
+      : null,
+    text(filters.categoryId)
+      ? prisma.assetCategory.findFirst({ where: { id: text(filters.categoryId), tenantId }, select: { code: true, name: true } })
+      : null,
+    text(filters.userId)
+      ? prisma.user.findFirst({ where: { id: text(filters.userId), tenantId }, select: { name: true, email: true } })
+      : null
+  ]);
+
+  const filterValue = (key: string, value: unknown) => {
+    if (key === "departmentId") return department?.name ?? String(value);
+    if (key === "categoryId") return category ? `${category.code} - ${category.name}` : String(value);
+    if (key === "status") return label(String(value), statusLabels);
+    if (key === "conservation") return label(String(value), conservationLabels);
+    if (key === "hasFiles") return value === "true" ? "Com anexos" : "Sem anexos";
+    if (key === "userId") return user ? `${user.name} (${user.email})` : String(value);
+    if (key === "sensitive") return value === "true" ? "Somente sensíveis" : "Somente não sensíveis";
+    return String(value);
   };
 
   return Object.entries(filters)
     .filter(([, value]) => value !== undefined && value !== null && value !== "")
     .map(([key, value]) => ({
       label: labels[key] ?? key,
-      value: key === "hasFiles" ? (value === "true" ? "Com anexos" : "Sem anexos") : String(value)
+      value: filterValue(key, value)
     }));
-}
-
-function text(value: unknown) {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 function dateRange(filters: ReportFilters) {

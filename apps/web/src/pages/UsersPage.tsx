@@ -97,7 +97,7 @@ export function UsersPage() {
 
   return (
     <>
-      <SectionHeader title="Usuários e Permissões" eyebrow="autenticacao, perfis e MFA" />
+      <SectionHeader title="Usuários e Permissões" eyebrow="autenticação, perfis e MFA" />
       {message ? <p className="mb-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
       <div className="grid gap-4 xl:grid-cols-[420px_1fr]">
         <Panel className="p-5">

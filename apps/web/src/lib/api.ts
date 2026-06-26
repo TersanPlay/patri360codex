@@ -42,7 +42,7 @@ export async function uploadAssetFiles(assetId: string, files: FileList | File[]
   });
 }
 
-export async function uploadMaintenanceFiles(maintenanceId: string, files: FileList) {
+export async function uploadMaintenanceFiles(maintenanceId: string, files: FileList | File[]) {
   const form = new FormData();
   Array.from(files).forEach((file) => form.append("files", file));
   return api(`/api/maintenance/${maintenanceId}/upload`, {

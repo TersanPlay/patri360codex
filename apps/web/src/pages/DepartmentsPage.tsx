@@ -4,7 +4,9 @@ import { Link } from "react-router-dom";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { Field, Input, Textarea } from "../components/ui/Field";
+import { FilterPanel } from "../components/ui/FilterPanel";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -124,16 +126,24 @@ export function DepartmentsPage() {
       {message ? <p className="mb-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-        <Panel className="p-5">
-          <div className="mb-5 grid gap-3 md:grid-cols-[1fr_220px]">
+        <div className="space-y-4">
+          <FilterPanel
+            title="Filtros de departamentos"
+            count={`${departments.length} unidades`}
+            onClear={() => {
+              setSearch("");
+              setType("");
+            }}
+          >
             <Field label="Busca">
               <Input placeholder="nome, código, gestor..." value={search} onChange={(event) => setSearch(event.target.value)} />
             </Field>
             <Field label="Tipo">
               <CustomSelect value={type} onChange={setType} options={typeOptions} />
             </Field>
-          </div>
+          </FilterPanel>
 
+          <Panel className="p-5">
           {loading ? (
             <Skeleton lines={5} />
           ) : (
@@ -183,10 +193,13 @@ export function DepartmentsPage() {
                   </div>
                 </article>
               ))}
-              {departments.length === 0 ? <div className="rounded-md border border-line bg-white/64 p-8 text-center text-muted">Nenhum departamento encontrado.</div> : null}
+              {departments.length === 0 ? (
+                <EmptyState icon={Building2} title="Nenhum departamento encontrado" description="Ajuste os filtros ou cadastre uma nova unidade administrativa." />
+              ) : null}
             </div>
           )}
-        </Panel>
+          </Panel>
+        </div>
 
         <Panel className="p-5">
           <h2 className="mb-4 text-lg font-semibold">Novo departamento</h2>

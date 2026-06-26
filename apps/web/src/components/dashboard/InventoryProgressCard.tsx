@@ -129,7 +129,7 @@ export function InventoryProgressCard({ inventory }: { inventory: InventoryProgr
   return (
     <Panel className="self-start overflow-hidden p-0">
       <div className="border-b border-line/80 px-4 py-3">
-        <p className="font-mono text-[11px] uppercase tracking-normal text-muted">Processo do inventario</p>
+        <p className="font-mono text-[11px] uppercase tracking-normal text-muted">Processo do inventário</p>
       </div>
 
       <div className="p-4">
@@ -248,7 +248,7 @@ export function InventoryProgressCard({ inventory }: { inventory: InventoryProgr
       <div className="flex items-center justify-between border-t border-line/80 px-4 py-3 font-mono text-[11px] uppercase text-muted">
         <span>{inventory.total} itens no ciclo</span>
         <Link to="/app/inventarios" className="flex items-center gap-1 text-civic transition hover:text-graphite">
-          Acompanhar inventarios
+          Acompanhar inventários
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
