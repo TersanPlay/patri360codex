@@ -164,8 +164,11 @@ model AssetFile {
   url       String
   mimeType  String
   size      Int
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
   asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, isPrimary])
 }
 
 model Movement {

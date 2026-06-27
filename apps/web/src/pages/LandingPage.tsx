@@ -101,11 +101,11 @@ export function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <a href="#recursos">
+              <Link to="/design-system">
                 <Button variant="secondary">
                   Ver recursos
                 </Button>
-              </a>
+              </Link>
             </div>
             <div className="mt-9 flex flex-wrap items-center gap-x-8 gap-y-3 font-mono text-xs uppercase text-muted">
               {heroSignals.map((item) => {

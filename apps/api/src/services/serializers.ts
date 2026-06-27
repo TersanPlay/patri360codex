@@ -8,7 +8,7 @@ export function assetInclude() {
   return {
     department: true,
     categoryRef: true,
-    files: { orderBy: { createdAt: "desc" as const } },
+    files: { orderBy: [{ isPrimary: "desc" as const }, { createdAt: "desc" as const }] },
     movements: {
       include: { fromDepartment: true, toDepartment: true, user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" as const }
@@ -19,7 +19,17 @@ export function assetInclude() {
 
 export type AssetWithRelations = Asset & {
   department: Department;
-  files: { id: string; kind: string; category: string | null; filename: string; url: string; mimeType: string; size: number; createdAt: Date }[];
+  files: {
+    id: string;
+    kind: string;
+    category: string | null;
+    filename: string;
+    url: string;
+    mimeType: string;
+    size: number;
+    isPrimary: boolean;
+    createdAt: Date;
+  }[];
   categoryRef: AssetCategory | null;
   movements: (Movement & {
     fromDepartment: Department | null;

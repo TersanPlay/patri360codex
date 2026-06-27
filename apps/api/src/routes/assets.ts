@@ -159,7 +159,7 @@ assetsRouter.get(
       include: {
         department: true,
         categoryRef: true,
-        files: { orderBy: { createdAt: "desc" } },
+        files: { orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }] },
         maintenances: { orderBy: { createdAt: "desc" }, take: 2 }
       },
       orderBy: { updatedAt: "desc" }
@@ -369,9 +369,16 @@ assetsRouter.post(
     }
 
     const categories = bodyList(req.body.categories ?? req.body.category);
+    const primaryImage = await prisma.assetFile.findFirst({
+      where: { assetId: asset.id, isPrimary: true, mimeType: { startsWith: "image/" } },
+      select: { id: true }
+    });
+    let assignedPrimaryInBatch = false;
     const files = (req.files as Express.Multer.File[]).map((file, index) => {
       const fallbackCategory = file.mimetype.startsWith("image/") ? "FOTO" : "OUTROS";
       const category = normalizeFileCategory(categories[index], fallbackCategory);
+      const isPrimary = !primaryImage && !assignedPrimaryInBatch && file.mimetype.startsWith("image/");
+      if (isPrimary) assignedPrimaryInBatch = true;
       return {
         assetId: asset.id,
         kind: category === "FOTO" ? "FOTO" : "DOCUMENTO",
@@ -379,7 +386,8 @@ assetsRouter.post(
         filename: file.originalname,
         url: `/uploads/bens/${req.user!.tenantId}/${asset.id}/${file.filename}`,
         mimeType: file.mimetype,
-        size: file.size
+        size: file.size,
+        isPrimary
       };
     });
 
@@ -396,6 +404,56 @@ assetsRouter.post(
 
     const data = await prisma.asset.findUniqueOrThrow({ where: { id: asset.id }, include: assetInclude() });
     res.status(201).json({ data });
+  })
+);
+
+assetsRouter.post(
+  "/:id/files/:fileId/primary",
+  requireRole([roles.admin, roles.gestor]),
+  asyncHandler(async (req, res) => {
+    const id = String(req.params.id);
+    const fileId = String(req.params.fileId);
+    const asset = await prisma.asset.findFirst({
+      where: { id, tenantId: req.user!.tenantId },
+      select: { id: true }
+    });
+
+    if (!asset) {
+      res.status(404).json({ error: "Bem nao encontrado." });
+      return;
+    }
+
+    const file = await prisma.assetFile.findFirst({
+      where: { id: fileId, assetId: asset.id },
+      select: { id: true, mimeType: true }
+    });
+
+    if (!file) {
+      res.status(404).json({ error: "Arquivo nao encontrado para este bem." });
+      return;
+    }
+
+    if (!file.mimeType.startsWith("image/")) {
+      res.status(400).json({ error: "Apenas fotos podem ser definidas como principal." });
+      return;
+    }
+
+    const data = await prisma.$transaction(async (tx) => {
+      await tx.assetFile.updateMany({ where: { assetId: asset.id, isPrimary: true }, data: { isPrimary: false } });
+      await tx.assetFile.update({ where: { id: file.id }, data: { isPrimary: true } });
+      return tx.asset.findUniqueOrThrow({ where: { id: asset.id }, include: assetInclude() });
+    });
+
+    await auditLog({
+      tenantId: req.user!.tenantId,
+      userId: req.user!.id,
+      action: "ASSET_PHOTO_PRIMARY",
+      entity: "Asset",
+      entityId: asset.id,
+      metadata: { fileId: file.id }
+    });
+
+    res.json({ data });
   })
 );
 

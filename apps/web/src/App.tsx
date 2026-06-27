@@ -10,6 +10,7 @@ import { CategoriesPage } from "./pages/CategoriesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DepartmentAssetsPage } from "./pages/DepartmentAssetsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
+import { DesignSystemPage } from "./pages/DesignSystemPage";
 import { InventoriesPage } from "./pages/InventoriesPage";
 import { InventoriesV2Page } from "./pages/InventoriesV2Page";
 import { LandingPage } from "./pages/LandingPage";
@@ -25,6 +26,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/design-system" element={<DesignSystemPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route
         path="/app"

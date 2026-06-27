@@ -24,6 +24,7 @@ import {
   ReceiptText,
   Save,
   ShieldCheck,
+  Star,
   Trash2,
   UserCircle,
   Wrench
@@ -269,7 +270,8 @@ export function AssetDetailPage() {
   }, [id]);
 
   const imageFiles = useMemo(() => (asset?.files ?? []).filter((file) => file.mimeType.startsWith("image/")), [asset]);
-  const coverImage = imageFiles[0]?.url;
+  const coverFile = imageFiles.find((file) => file.isPrimary) ?? imageFiles[0];
+  const coverImage = coverFile?.url;
   const fileCount = asset?.files?.length ?? 0;
 
   const categorizedFiles = useMemo(() => {
@@ -392,6 +394,13 @@ export function AssetDetailPage() {
     await load();
   };
 
+  const setPrimaryPhoto = async (fileId: string) => {
+    if (!asset) return;
+    const response = await api<{ data: Asset }>(`/api/assets/${asset.id}/files/${fileId}/primary`, { method: "POST" });
+    setAsset(response.data);
+    setMessage("Foto principal atualizada.");
+  };
+
   if (!asset) {
     return (
       <Panel className="p-6">
@@ -445,9 +454,28 @@ export function AssetDetailPage() {
       {message ? <p className="mb-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
       <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
         <Panel className="p-5">
-          <div className="mb-5 aspect-[4/3] overflow-hidden rounded-md border border-line bg-[#eef7f4]">
+          <div className="relative mb-5 aspect-[4/3] overflow-hidden rounded-md border border-line bg-[#eef7f4]">
             {coverImage ? (
-              <img src={coverImage} alt={`Foto de ${asset.name}`} className="h-full w-full object-cover" />
+              <>
+                <img src={coverImage} alt={`Foto de ${asset.name}`} className="h-full w-full object-cover" />
+                {coverFile ? (
+                  <button
+                    type="button"
+                    onClick={() => void setPrimaryPhoto(coverFile.id)}
+                    disabled={coverFile.isPrimary}
+                    title={coverFile.isPrimary ? "Foto principal" : "Definir como foto principal"}
+                    className={clsx(
+                      "absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-md border bg-[#fdfdfd]/95 shadow-sm backdrop-blur transition",
+                      coverFile.isPrimary
+                        ? "border-civic text-civic"
+                        : "border-line text-muted hover:border-civic hover:text-civic"
+                    )}
+                    aria-label={coverFile.isPrimary ? "Foto principal" : "Definir como foto principal"}
+                  >
+                    <Star className={clsx("h-4 w-4", coverFile.isPrimary && "fill-current")} />
+                  </button>
+                ) : null}
+              </>
             ) : (
               <div className="flex h-full items-center justify-center rounded-md border border-dashed border-civic/30 text-civic">
                 <Image className="h-12 w-12" />
@@ -457,9 +485,32 @@ export function AssetDetailPage() {
           {imageFiles.length > 1 ? (
             <div className="mb-5 grid grid-cols-4 gap-2">
               {imageFiles.slice(0, 8).map((file) => (
-                <a key={file.id} href={file.url} target="_blank" className="aspect-square overflow-hidden rounded-md border border-line bg-white">
-                  <img src={file.url} alt={file.filename} className="h-full w-full object-cover" />
-                </a>
+                <div
+                  key={file.id}
+                  className={clsx(
+                    "group relative aspect-square overflow-hidden rounded-md border bg-white",
+                    file.isPrimary ? "border-civic ring-1 ring-civic/35" : "border-line"
+                  )}
+                >
+                  <a href={file.url} target="_blank" className="block h-full w-full">
+                    <img src={file.url} alt={file.filename} className="h-full w-full object-cover" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void setPrimaryPhoto(file.id)}
+                    disabled={file.isPrimary}
+                    title={file.isPrimary ? "Foto principal" : "Definir como principal"}
+                    className={clsx(
+                      "absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md border bg-[#fdfdfd]/95 shadow-sm transition",
+                      file.isPrimary
+                        ? "border-civic text-civic"
+                        : "border-line text-muted opacity-90 hover:border-civic hover:text-civic sm:opacity-0 sm:group-hover:opacity-100"
+                    )}
+                    aria-label={file.isPrimary ? "Foto principal" : "Definir como principal"}
+                  >
+                    <Star className={clsx("h-3.5 w-3.5", file.isPrimary && "fill-current")} />
+                  </button>
+                </div>
               ))}
             </div>
           ) : null}
@@ -468,7 +519,7 @@ export function AssetDetailPage() {
             <Badge>{asset.conservation}</Badge>
             <Badge>{assetCategoryLabel(asset)}</Badge>
           </div>
-          <dl className="mt-5 space-y-3 text-sm">
+          <dl className="mt-5 space-y-3 border-t border-dashed border-line pt-5 text-sm">
             <InfoRow label="Departamento" value={asset.department.name} />
             <InfoRow label="Valor" value={currency(asset.value)} />
             <InfoRow label="Série" value={asset.serialNumber ?? "-"} />
@@ -596,7 +647,7 @@ export function AssetDetailPage() {
           ) : null}
 
           {tab === "arquivos" ? (
-            <ArchiveTab categories={categorizedFiles} total={fileCount} onUpload={onUpload} />
+            <ArchiveTab categories={categorizedFiles} total={fileCount} onUpload={onUpload} onSetPrimary={setPrimaryPhoto} />
           ) : null}
         </Panel>
       </div>
@@ -723,11 +774,13 @@ export function AssetDetailPage() {
 function ArchiveTab({
   categories,
   total,
-  onUpload
+  onUpload,
+  onSetPrimary
 }: {
   categories: Array<(typeof archiveCategories)[number] & { files: AssetFile[] }>;
   total: number;
   onUpload: (event: ChangeEvent<HTMLInputElement>, category?: string) => void;
+  onSetPrimary: (fileId: string) => void;
 }) {
   return (
     <section>
@@ -768,7 +821,7 @@ function ArchiveTab({
 
               <div className="mt-4 space-y-2">
                 {category.files.map((file) => (
-                  <FileRow key={file.id} file={file} />
+                  <FileRow key={file.id} file={file} onSetPrimary={onSetPrimary} />
                 ))}
                 {category.files.length === 0 ? (
                   <div className="flex min-h-24 flex-col items-center justify-center rounded-md border border-dashed border-line bg-white/55 p-4 text-center text-sm text-muted">
@@ -785,7 +838,9 @@ function ArchiveTab({
   );
 }
 
-function FileRow({ file }: { file: AssetFile }) {
+function FileRow({ file, onSetPrimary }: { file: AssetFile; onSetPrimary: (fileId: string) => void }) {
+  const isImage = file.mimeType.startsWith("image/");
+
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line bg-white/85 p-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3">
@@ -804,6 +859,21 @@ function FileRow({ file }: { file: AssetFile }) {
         </div>
       </div>
       <div className="flex shrink-0 gap-2">
+        {isImage ? (
+          <button
+            type="button"
+            onClick={() => onSetPrimary(file.id)}
+            disabled={file.isPrimary}
+            className={clsx(
+              "flex h-9 w-9 items-center justify-center rounded-md border bg-white transition",
+              file.isPrimary ? "border-civic text-civic" : "border-line text-muted hover:border-civic hover:text-civic"
+            )}
+            aria-label={file.isPrimary ? "Foto principal" : `Definir ${file.filename} como foto principal`}
+            title={file.isPrimary ? "Foto principal" : "Definir como principal"}
+          >
+            <Star className={clsx("h-4 w-4", file.isPrimary && "fill-current")} />
+          </button>
+        ) : null}
         <a
           href={file.url}
           target="_blank"

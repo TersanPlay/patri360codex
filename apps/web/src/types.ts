@@ -50,6 +50,7 @@ export type AssetFile = {
   url: string;
   mimeType: string;
   size: number;
+  isPrimary?: boolean;
   createdAt: string;
 };
 
