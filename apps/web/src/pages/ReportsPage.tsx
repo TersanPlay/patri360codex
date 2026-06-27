@@ -213,34 +213,41 @@ export function ReportsPage() {
   return (
     <>
       <SectionHeader title="Sistema de Relatórios Avançado" eyebrow="PDF, Excel real e CSV" />
-      <div className="grid gap-4 xl:grid-cols-[430px_1fr]">
-        <div className="space-y-4">
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-[430px_1fr] xl:items-start">
           <Panel className="p-5">
             <div className="space-y-4">
-            <div className="rounded-md border border-civic/15 bg-white/75 p-3">
-              <p className="font-mono text-[11px] uppercase text-civic">Gerador operacional</p>
-              <h2 className="mt-1 text-lg font-semibold text-graphite">{typeLabel}</h2>
-              <p className="mt-1 text-sm text-muted">
-                Use filtros antes de gerar. O arquivo baixado fica registrado no histórico para auditoria.
-              </p>
-            </div>
+              <div className="rounded-md border border-civic/15 bg-white/75 p-3">
+                <p className="font-mono text-[11px] uppercase text-civic">Gerador operacional</p>
+                <h2 className="mt-1 text-lg font-semibold text-graphite">{typeLabel}</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Use filtros antes de gerar. O arquivo baixado fica registrado no histórico para auditoria.
+                </p>
+              </div>
 
-            <Field label="Tipo">
-              <CustomSelect value={type} onChange={setType} options={reportTypes} />
-            </Field>
-            <Field label="Formato">
-              <CustomSelect value={format} onChange={setFormat} options={formatOptions} />
-            </Field>
+              <Field label="Tipo" className="min-w-0">
+                <CustomSelect value={type} onChange={setType} options={reportTypes} />
+              </Field>
+              <Field label="Formato" className="min-w-0">
+                <CustomSelect value={format} onChange={setFormat} options={formatOptions} />
+              </Field>
+              <Button className="w-full" onClick={generate} disabled={loading}>
+                {format === "XLSX" ? <FileSpreadsheet className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                {loading ? "Gerando..." : "Gerar relatório"}
+              </Button>
             </div>
+            {message ? <p className="mt-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
+            {error ? <p className="mt-4 rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger">{error}</p> : null}
           </Panel>
-
+        <div className="space-y-4">
           <FilterPanel
             title="Filtros avançados"
             description="Aplicados ao preview, ao download e ao histórico gerado."
             count={`${Object.keys(cleanFilters).length} ativos`}
             onClear={resetFilters}
+            gridClassName="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-4"
           >
-              <Field label="Busca geral" className="min-w-0 sm:col-span-2 xl:col-span-4">
+              <Field label="Busca geral" className="min-w-0 md:col-span-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
                   <Input
@@ -252,7 +259,7 @@ export function ReportsPage() {
                 </div>
               </Field>
 
-              <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
+              <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
                 <Field label="Data inicial">
                   <div className="relative">
                     <CalendarDays className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
@@ -265,7 +272,7 @@ export function ReportsPage() {
               </div>
 
               {usesDepartment(type) ? (
-                <Field label="Departamento" className="min-w-0 sm:col-span-2 xl:col-span-4">
+                <Field label="Departamento" className="min-w-0">
                   <CustomSelect
                     value={filters.departmentId}
                     onChange={(value) => updateFilter("departmentId", value)}
@@ -278,7 +285,7 @@ export function ReportsPage() {
               ) : null}
 
               {statusOptions[type] ? (
-                <Field label="Status" className="min-w-0 sm:col-span-2 xl:col-span-4">
+                <Field label="Status" className="min-w-0">
                   <CustomSelect
                     value={filters.status}
                     onChange={(value) => updateFilter("status", value)}
@@ -288,7 +295,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "assets" || type === "maintenance" ? (
-                <Field label="Categoria" className="min-w-0 sm:col-span-2 xl:col-span-4">
+                <Field label="Categoria" className="min-w-0">
                   <CustomSelect
                     value={filters.category}
                     onChange={(value) => updateFilter("category", value)}
@@ -301,7 +308,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "assets" ? (
-                <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
+                <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
                   <Field label="Conservação">
                     <CustomSelect
                       value={filters.conservation}
@@ -324,7 +331,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "maintenance" ? (
-                <Field label="Urgência" className="min-w-0 sm:col-span-2 xl:col-span-4">
+                <Field label="Urgência" className="min-w-0">
                   <CustomSelect
                     value={filters.urgency}
                     onChange={(value) => updateFilter("urgency", value)}
@@ -334,7 +341,7 @@ export function ReportsPage() {
               ) : null}
 
               {type === "audit" ? (
-                <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-4">
+                <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
                   <Field label="Ação">
                     <CustomSelect
                       value={filters.action}
@@ -352,17 +359,10 @@ export function ReportsPage() {
                 </div>
               ) : null}
           </FilterPanel>
-
-          {message ? <p className="rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">{message}</p> : null}
-          {error ? <p className="rounded-md border border-danger/25 bg-danger/10 p-3 text-sm text-danger">{error}</p> : null}
-
-          <Button className="w-full" onClick={generate} disabled={loading}>
-            {format === "XLSX" ? <FileSpreadsheet className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-            {loading ? "Gerando..." : "Gerar relatório"}
-          </Button>
         </div>
+      </div>
 
-        <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
           <Panel className="p-5">
             <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>

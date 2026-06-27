@@ -165,36 +165,37 @@ export function AssetsPage() {
         description="Combine busca, categoria real, status, conservação, datas e anexos."
         count={`${assets.length} bens`}
         onClear={() => setFilters(emptyFilters)}
+        gridClassName="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3"
       >
-          <Field label="Busca" className="min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-4">
+          <Field label="Busca" className="min-w-0 md:col-span-2 xl:col-span-1">
             <Input value={filters.search} onChange={(event) => update("search", event.target.value)} placeholder="código, nome, série..." />
           </Field>
-          <Field label="Departamento" className="min-w-0 xl:col-span-3">
+          <Field label="Departamento" className="min-w-0">
             <CustomSelect value={filters.departmentId} onChange={(value) => update("departmentId", value)} options={departmentOptions} />
           </Field>
-          <Field label="Status" className="min-w-0 xl:col-span-2">
+          <Field label="Status" className="min-w-0">
             <CustomSelect value={filters.status} onChange={(value) => update("status", value)} options={statusOptions} />
           </Field>
-          <Field label="Categoria" className="min-w-0 xl:col-span-3">
+          <Field label="Categoria" className="min-w-0">
             <CustomSelect value={filters.category} onChange={(value) => update("category", value)} options={[{ label: "Todas", value: "" }, ...categoryOptions]} />
           </Field>
-          <Field label="Conservação" className="min-w-0 xl:col-span-2">
+          <Field label="Conservação" className="min-w-0">
             <CustomSelect
               value={filters.conservation}
               onChange={(value) => update("conservation", value)}
               options={[{ label: "Todas", value: "" }, ...conservationOptions]}
             />
           </Field>
-          <Field label="Faixa de valor" className="min-w-0 xl:col-span-2">
+          <Field label="Faixa de valor" className="min-w-0">
             <Input inputMode="decimal" value={filters.valueRange} onChange={(event) => update("valueRange", event.target.value)} placeholder="ex.: 1000-5000" />
           </Field>
-          <Field label="Aquisição de" className="min-w-0 xl:col-span-2">
+          <Field label="Aquisição de" className="min-w-0">
             <Input type="date" value={filters.acquiredFrom} onChange={(event) => update("acquiredFrom", event.target.value)} />
           </Field>
-          <Field label="Aquisição até" className="min-w-0 xl:col-span-2">
+          <Field label="Aquisição até" className="min-w-0">
             <Input type="date" value={filters.acquiredTo} onChange={(event) => update("acquiredTo", event.target.value)} />
           </Field>
-          <Field label="Anexos" className="min-w-0 xl:col-span-2">
+          <Field label="Anexos" className="min-w-0">
             <CustomSelect
               value={filters.hasFiles}
               onChange={(value) => update("hasFiles", value)}
@@ -206,7 +207,7 @@ export function AssetsPage() {
             />
           </Field>
         {parsedValueRange.error ? (
-          <div className="sm:col-span-2 xl:col-span-4">
+          <div className="md:col-span-2 xl:col-span-3">
             <p className="rounded-md border border-danger/20 bg-danger/5 px-3 py-2 font-mono text-xs text-danger">{parsedValueRange.error}</p>
           </div>
         ) : null}

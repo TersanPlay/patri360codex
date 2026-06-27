@@ -242,8 +242,9 @@ export function AuditPage() {
           setFilters(emptyFilters);
           setPage(1);
         }}
+        gridClassName="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3"
       >
-          <Field label="Busca" className="min-w-0 sm:col-span-2 xl:col-span-3">
+          <Field label="Busca" className="min-w-0 md:col-span-2 xl:col-span-1">
             <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-white/80 px-3">
               <Search className="h-4 w-4 text-muted" />
               <input
@@ -254,13 +255,13 @@ export function AuditPage() {
               />
             </div>
           </Field>
-          <Field label="Ação" className="min-w-0 xl:col-span-2">
+          <Field label="Ação" className="min-w-0">
             <CustomSelect className="min-w-0" value={filters.action} onChange={(value) => updateFilter("action", value)} options={actionOptions} />
           </Field>
-          <Field label="Entidade" className="min-w-0 xl:col-span-2">
+          <Field label="Entidade" className="min-w-0">
             <CustomSelect className="min-w-0" value={filters.entity} onChange={(value) => updateFilter("entity", value)} options={entityOptions} />
           </Field>
-          <Field label="Usuário" className="min-w-0 xl:col-span-2">
+          <Field label="Usuário" className="min-w-0">
             <CustomSelect className="min-w-0" value={filters.userId} onChange={(value) => updateFilter("userId", value)} options={userOptions} />
           </Field>
           <Field label="Sensibilidade" className="min-w-0">

@@ -8,12 +8,14 @@ export function FilterPanel({
   description,
   count,
   onClear,
+  gridClassName,
   children
 }: {
   title?: string;
   description?: string;
   count?: string | number;
   onClear?: () => void;
+  gridClassName?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -33,7 +35,7 @@ export function FilterPanel({
           ) : null}
         </div>
       </div>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{children}</div>
+      <div className={gridClassName ?? "grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}>{children}</div>
     </Panel>
   );
 }

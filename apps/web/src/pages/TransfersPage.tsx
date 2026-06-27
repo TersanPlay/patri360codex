@@ -231,26 +231,27 @@ export function TransfersPage() {
             title="Filtros de solicitações"
             count={`${meta.total} registros`}
             onClear={() => updateFilters({ status: "", search: "", fromDepartmentId: "", toDepartmentId: "", dateFrom: "", dateTo: "" })}
+            gridClassName="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3"
           >
-              <Field label="Busca" className="min-w-0 sm:col-span-2 xl:col-span-3">
+              <Field label="Busca" className="min-w-0 md:col-span-2 xl:col-span-1">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted" />
                   <Input className="pl-9" value={filters.search} onChange={(event) => updateFilters({ search: event.target.value })} placeholder="bem, motivo, usuário..." />
                 </div>
               </Field>
-              <Field label="Status" className="min-w-0 xl:col-span-2">
+              <Field label="Status" className="min-w-0">
                 <CustomSelect value={filters.status} onChange={(value) => updateFilters({ status: value })} options={[{ label: "Todos", value: "" }, ...statusOptions]} />
               </Field>
-              <Field label="Origem" className="min-w-0 xl:col-span-2">
+              <Field label="Origem" className="min-w-0">
                 <CustomSelect value={filters.fromDepartmentId} onChange={(value) => updateFilters({ fromDepartmentId: value })} options={[{ label: "Todas", value: "" }, ...departments.map((department) => ({ label: department.name, value: department.id }))]} />
               </Field>
-              <Field label="Destino" className="min-w-0 xl:col-span-2">
+              <Field label="Destino" className="min-w-0">
                 <CustomSelect value={filters.toDepartmentId} onChange={(value) => updateFilters({ toDepartmentId: value })} options={[{ label: "Todos", value: "" }, ...departments.map((department) => ({ label: department.name, value: department.id }))]} />
               </Field>
-              <Field label="Data de" className="min-w-0 xl:col-span-2">
+              <Field label="Data de" className="min-w-0">
                 <Input type="date" value={filters.dateFrom} onChange={(event) => updateFilters({ dateFrom: event.target.value })} />
               </Field>
-              <Field label="Data até" className="min-w-0 xl:col-span-2">
+              <Field label="Data até" className="min-w-0">
                 <Input type="date" value={filters.dateTo} onChange={(event) => updateFilters({ dateTo: event.target.value })} />
               </Field>
           </FilterPanel>
