@@ -578,13 +578,6 @@ export function DesignSystemPage() {
             </span>
             <span className="truncate text-lg font-semibold">Patrimônio360</span>
           </Link>
-          <nav className="hidden items-center gap-6 font-mono text-xs uppercase text-muted lg:flex">
-            {sections.map((section) => (
-              <a key={section.id} href={`#${section.id}`} className="transition hover:text-graphite">
-                {section.label}
-              </a>
-            ))}
-          </nav>
           <div className="flex shrink-0 gap-2">
             <Link to="/">
               <Button variant="secondary" size="sm">Landing</Button>

@@ -55,9 +55,9 @@ export function LandingPage() {
           src="/hero-patrimonio360.png"
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-45"
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-70"
         />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#fdfdfd_0%,rgba(253,253,253,0.94)_35%,rgba(253,253,253,0.72)_63%,rgba(253,253,253,0.36)_100%)]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(253,253,253,0.92)_0%,rgba(253,253,253,0.8)_35%,rgba(253,253,253,0.42)_63%,rgba(253,253,253,0.12)_100%)]" />
         <div className="absolute inset-0 -z-10 technical-grid opacity-45" />
 
         <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 text-graphite">
