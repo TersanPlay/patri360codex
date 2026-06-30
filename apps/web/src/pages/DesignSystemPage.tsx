@@ -1,16 +1,22 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowRight,
+  ArrowRightLeft,
   Boxes,
   Check,
   Clipboard,
+  Eye,
   FileText,
+  FileUp,
   Filter,
+  History,
   Layers3,
+  ListChecks,
   type LucideIcon,
   LayoutDashboard,
   MonitorSmartphone,
   Palette,
+  QrCode,
   ShieldCheck,
   Sparkles,
   Table2,
@@ -23,17 +29,28 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Field, Input, Textarea } from "../components/ui/Field";
 import { FilterPanel } from "../components/ui/FilterPanel";
 import { Pagination } from "../components/ui/Pagination";
-import { Panel } from "../components/ui/Panel";
+import { Panel, SectionHeader } from "../components/ui/Panel";
 import { CustomSelect } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StatCard } from "../components/ui/StatCard";
 import { TableShell } from "../components/ui/TableShell";
+import { DepartmentDistributionCard } from "../components/dashboard/DepartmentDistributionCard";
+import { InventoryProgressCard } from "../components/dashboard/InventoryProgressCard";
+import { MaintenanceQueueCard } from "../components/dashboard/MaintenanceQueueCard";
+import { RecentMovementsCard } from "../components/dashboard/RecentMovementsCard";
+import { AssetTable } from "../components/app/AssetTable";
+import { Dialog } from "../components/ui/Dialog";
+import type { Asset } from "../types";
 
 const sections = [
   { id: "visao", label: "Visão" },
   { id: "tokens", label: "Tokens" },
   { id: "tipografia", label: "Tipografia" },
+  { id: "graficos", label: "Gráficos" },
   { id: "componentes", label: "Componentes" },
+  { id: "operacionais", label: "Operacionais" },
+  { id: "fluxos", label: "Fluxos" },
+  { id: "estados", label: "Estados" },
   { id: "padroes", label: "Padrões" },
   { id: "tecnologias", label: "Tecnologias" },
   { id: "codigo", label: "Código" }
@@ -53,6 +70,9 @@ const technologies = [
   ["TypeScript", "Contratos visuais e tipos compartilhados do frontend."],
   ["Tailwind CSS", "Tokens utilitários, responsividade e glass institucional."],
   ["Lucide Icons", "Ícones funcionais em botões, abas, estados e cards."],
+  ["Chart.js", "Doughnut institucional para distribuição de bens por departamento."],
+  ["react-chartjs-2", "Ponte React usada para renderizar o doughnut sem canvas manual."],
+  ["Recharts", "Semi-radial interativo para progresso de inventário e barras auxiliares."],
   ["Express + Prisma", "Contexto técnico das APIs REST e persistência SQLite."],
   ["jsPDF / exportações", "Relatórios e etiquetas com geração de arquivo real."]
 ];
@@ -160,6 +180,235 @@ const typographyPractices = [
   "Evitar quebra letra por letra em códigos, nomes e títulos.",
   "Usar min-w-0, truncate e title quando o conteúdo técnico for longo.",
   "Garantir contraste entre texto principal, muted e estados críticos."
+];
+
+const chartDepartments = [
+  { id: "administracao", name: "Administração", type: "DEPARTAMENTO", count: 842 },
+  { id: "financas", name: "Finanças", type: "DEPARTAMENTO", count: 618 },
+  { id: "educacao", name: "Educação", type: "DEPARTAMENTO", count: 574 },
+  { id: "saude", name: "Saúde", type: "DEPARTAMENTO", count: 487 },
+  { id: "obras", name: "Obras", type: "SETOR", count: 362 },
+  { id: "outros", name: "Outros setores", type: "AGRUPADO", count: 364 }
+];
+
+const chartInventory = {
+  id: "inv-demo",
+  name: "Inventário físico 2026",
+  status: "EM_ANDAMENTO",
+  total: 250,
+  checked: 170,
+  percent: 68,
+  departments: [
+    { id: "administracao", name: "Administração", total: 74, checked: 68, percent: 92 },
+    { id: "financas", name: "Finanças", total: 50, checked: 37, percent: 74 },
+    { id: "educacao", name: "Educação", total: 62, checked: 40, percent: 65 },
+    { id: "saude", name: "Saúde", total: 44, checked: 25, percent: 58 },
+    { id: "obras", name: "Obras", total: 20, checked: 8, percent: 41 }
+  ]
+};
+
+const chartPatterns = [
+  ["Paleta", "Teal institucional como eixo principal, com azul, verde, âmbar e cinzas para comparação."],
+  ["Tooltip", "Sempre mostra valor absoluto e contexto; percentuais usam formatação pt-BR."],
+  ["Legenda", "Preferir legenda própria ao lado ou abaixo do gráfico, com cor, nome curto, valor e percentual."],
+  ["Métrica central", "Doughnut e semi-radial exibem o número principal no centro para leitura rápida."],
+  ["Responsividade", "Container com dimensões estáveis; legenda quebra abaixo em telas menores."],
+  ["Estado vazio", "Quando não há dados, mostrar mensagem discreta no mesmo card, sem gráfico falso."]
+];
+
+const chartSnippets = [
+  {
+    title: "Doughnut por departamento",
+    code: String.raw`<DepartmentDistributionCard
+  departments={[
+    { id: "administracao", name: "Administração", type: "DEPARTAMENTO", count: 842 },
+    { id: "financas", name: "Finanças", type: "DEPARTAMENTO", count: 618 }
+  ]}
+/>`
+  },
+  {
+    title: "Semi-radial de inventário",
+    code: String.raw`<InventoryProgressCard
+  inventory={{
+    id: "inv-2026",
+    name: "Inventário físico 2026",
+    status: "EM_ANDAMENTO",
+    total: 250,
+    checked: 170,
+    percent: 68,
+    departments: [...]
+  }}
+/>`
+  },
+  {
+    title: "Paleta institucional",
+    code: String.raw`const chartPalette = [
+  ["#0f766e", "#35c79b"],
+  ["#3b8fd8", "#9bc5ef"],
+  ["#91cf72", "#cbe7a9"],
+  ["#b7791f", "#f1cf78"],
+  ["#52616b", "#a7b3ba"]
+] as const;`
+  },
+  {
+    title: "Tooltip e legenda",
+    code: String.raw`tooltip: {
+  displayColors: false,
+  callbacks: {
+    label: (context) => {
+      const value = Number(context.raw ?? 0);
+      return \` \${context.label}: \${formatNumber(value)} bens\`;
+    }
+  }
+}`
+  }
+];
+
+const sampleDepartment = {
+  id: "dep-ti",
+  name: "Dep. Tecnologia da Informação",
+  code: "DTI",
+  type: "DEPARTAMENTO",
+  active: true
+};
+
+const sampleAssets: Asset[] = [
+  {
+    id: "asset-1",
+    code: "PAT-CM-2026-INF-000001",
+    name: "Computador de Mesa",
+    categoryId: "cat-inf",
+    category: "INFORMÁTICA",
+    categoryRef: { id: "cat-inf", name: "INFORMÁTICA", code: "INF", active: true },
+    status: "ATIVO",
+    conservation: "NOVO",
+    value: 25000,
+    departmentId: sampleDepartment.id,
+    department: sampleDepartment,
+    serialNumber: "52659874526545",
+    responsible: "Cristiano Martins",
+    files: [{ id: "file-1", kind: "FOTO", category: "FOTO", filename: "foto-principal.jpg", url: "#", mimeType: "image/jpeg", size: 46000, isPrimary: true, createdAt: "2026-06-05T10:00:00.000Z" }]
+  },
+  {
+    id: "asset-2",
+    code: "PAT-CM-2026-MOB-000002",
+    name: "Mesa Executiva",
+    categoryId: "cat-mob",
+    category: "MOBILIÁRIO",
+    categoryRef: { id: "cat-mob", name: "MOBILIÁRIO", code: "MOB", active: true },
+    status: "MANUTENCAO",
+    conservation: "BOM",
+    value: 4200,
+    departmentId: sampleDepartment.id,
+    department: sampleDepartment,
+    responsible: "Maria Izabel",
+    files: []
+  }
+];
+
+const sampleMovements = [
+  {
+    id: "mov-1",
+    type: "TRANSFERENCIA",
+    createdAt: "2026-06-28T09:41:00.000Z",
+    reason: "Transferência realizada",
+    notes: "Disponibilização para reunião administrativa",
+    asset: { id: "asset-1", name: "Computador de Mesa", code: "PAT-CM-2026-INF-000001" },
+    fromDepartment: { name: "Sala de Tecnologia" },
+    toDepartment: { name: "Administração Geral" },
+    user: { name: "Administrador" }
+  },
+  {
+    id: "mov-2",
+    type: "CADASTRO",
+    createdAt: "2026-06-27T15:20:00.000Z",
+    reason: "Cadastro inicial do bem",
+    asset: { id: "asset-2", name: "Mesa Executiva", code: "PAT-CM-2026-MOB-000002" },
+    toDepartment: { name: "Dep. Tecnologia da Informação" },
+    user: { name: "Admin Patrimonial" }
+  },
+  {
+    id: "mov-3",
+    type: "MANUTENCAO",
+    createdAt: "2026-06-26T11:05:00.000Z",
+    reason: "Manutenção corretiva registrada",
+    asset: { id: "asset-1", name: "Computador de Mesa", code: "PAT-CM-2026-INF-000001" },
+    toDepartment: { name: "Dep. Tecnologia da Informação" },
+    user: { name: "Técnico responsável" }
+  }
+];
+
+const sampleMaintenanceQueue = [
+  {
+    id: "mnt-1",
+    type: "CORRETIVA",
+    urgency: "ALTA",
+    status: "ABERTA",
+    cost: 850,
+    dueDate: "2026-07-02T00:00:00.000Z",
+    technician: "Equipe técnica",
+    description: "Fonte apresentando falha intermitente",
+    createdAt: "2026-06-28T08:15:00.000Z",
+    asset: { id: "asset-1", code: "PAT-CM-2026-INF-000001", name: "Computador de Mesa", department: sampleDepartment }
+  },
+  {
+    id: "mnt-2",
+    type: "PREVENTIVA",
+    urgency: "MEDIA",
+    status: "AGENDADA",
+    cost: 320,
+    dueDate: "2026-07-05T00:00:00.000Z",
+    technician: "Cristiano Martins",
+    description: "Limpeza e verificação de periféricos",
+    createdAt: "2026-06-27T14:40:00.000Z",
+    asset: { id: "asset-2", code: "PAT-CM-2026-MOB-000002", name: "Mesa Executiva", department: sampleDepartment }
+  }
+];
+
+const operationalSnippets = [
+  {
+    title: "SectionHeader",
+    code: String.raw`<SectionHeader
+  eyebrow="PAT-CM-2026-INF-000001"
+  title="Computador de Mesa"
+  action={<Button variant="secondary">Editar</Button>}
+/>`
+  },
+  {
+    title: "Dialog",
+    code: String.raw`<Dialog open={open} title="Confirmar alteração" onClose={close}>
+  <p className="text-sm text-muted">Revise os dados antes de salvar.</p>
+  <div className="mt-4 flex justify-end gap-2">
+    <Button variant="secondary">Cancelar</Button>
+    <Button>Confirmar</Button>
+  </div>
+</Dialog>`
+  },
+  {
+    title: "AssetTable",
+    code: String.raw`<AssetTable assets={assets} />`
+  },
+  {
+    title: "Dashboard cards",
+    code: String.raw`<RecentMovementsCard movements={movements} />
+<MaintenanceQueueCard items={maintenanceQueue} />`
+  }
+];
+
+const flowPatterns = [
+  ["Tabs", "Usar abas horizontais para alternar Detalhes, Histórico e Arquivos sem trocar de rota."],
+  ["Timeline", "Histórico com ícone, linha vertical, origem/destino e usuário responsável."],
+  ["Wizard", "Cadastro por etapas com revisão final, evitando formulários longos demais."],
+  ["Upload", "Cards por categoria, pendências obrigatórias visuais e ações de adicionar/download."],
+  ["QR e etiquetas", "Preview claro, tamanho configurável e ações de download/impressão."],
+  ["Modo operador", "Fila, item atual, status grande, chips compactos e salvar/próximo."]
+];
+
+const statePatterns = [
+  { tone: "success" as const, title: "Sucesso", text: "Mensagem institucional após salvar, gerar backup ou atualizar foto principal." },
+  { tone: "warning" as const, title: "Atenção", text: "Pendências, inventário ativo ou documentos obrigatórios ausentes." },
+  { tone: "danger" as const, title: "Risco", text: "Exclusão lógica, baixa patrimonial, restauração de backup e ações destrutivas." },
+  { tone: "neutral" as const, title: "Somente leitura", text: "Inventários concluídos/cancelados e registros históricos sem edição." }
 ];
 
 const snippets = [
@@ -316,6 +565,7 @@ function ComponentPreview({
 export function DesignSystemPage() {
   const [selectValue, setSelectValue] = useState("ativo");
   const [page, setPage] = useState(1);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const meta = useMemo(() => ({ page, pageSize: 10, total: 42, pageCount: 5 }), [page]);
 
   return (
@@ -577,8 +827,60 @@ export function DesignSystemPage() {
           </Section>
 
           <Section
+            id="graficos"
+            eyebrow="04 · Gráficos"
+            title="Gráficos e visualização de dados"
+            description="Os gráficos do Patrimônio360 priorizam leitura operacional: número principal evidente, legenda curta, tooltip útil e dimensões estáveis em telas menores."
+          >
+            <div className="grid gap-5 xl:grid-cols-2">
+              <div className="min-w-0">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-graphite">Doughnut · bens por departamento</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted">Chart.js + react-chartjs-2, usado para distribuição patrimonial.</p>
+                  </div>
+                  <Badge tone="success">Chart.js</Badge>
+                </div>
+                <DepartmentDistributionCard departments={chartDepartments} />
+              </div>
+
+              <div className="min-w-0">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-graphite">Semi-radial · processo de inventário</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted">Recharts, com seleção por departamento e barras auxiliares.</p>
+                  </div>
+                  <Badge tone="success">Recharts</Badge>
+                </div>
+                <InventoryProgressCard inventory={chartInventory} />
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {chartPatterns.map(([title, text]) => (
+                <Panel key={title} className="p-4">
+                  <p className="font-mono text-[11px] uppercase text-civic">{title}</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">{text}</p>
+                </Panel>
+              ))}
+            </div>
+
+            <div className="mt-5 grid gap-4 xl:grid-cols-2">
+              {chartSnippets.map((snippet) => (
+                <Panel key={snippet.title} className="overflow-hidden p-0">
+                  <div className="border-b border-line p-4">
+                    <h3 className="font-semibold">{snippet.title}</h3>
+                    <p className="mt-1 text-sm text-muted">Snippet seguro para documentação e uso em módulos.</p>
+                  </div>
+                  <CodeBlock code={snippet.code} />
+                </Panel>
+              ))}
+            </div>
+          </Section>
+
+          <Section
             id="componentes"
-            eyebrow="04 · Componentes"
+            eyebrow="05 · Componentes"
             title="Componentes globais"
             description="Abaixo estão previews e exemplos seguros dos componentes mais usados nas páginas operacionais."
           >
@@ -654,8 +956,235 @@ export function DesignSystemPage() {
           </Section>
 
           <Section
+            id="operacionais"
+            eyebrow="06 · Operacionais"
+            title="Componentes operacionais ricos"
+            description="Componentes que carregam fluxos reais do Patrimônio360: cabeçalho de página, modal, tabela de bens e cards vivos do dashboard."
+          >
+            <div className="grid gap-5">
+              <ComponentPreview title="SectionHeader" description="Cabeçalho padrão de páginas internas com eyebrow, título e ações." code={operationalSnippets[0].code}>
+                <SectionHeader
+                  eyebrow="PAT-CM-2026-INF-000001"
+                  title="Computador de Mesa"
+                  action={
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" size="sm">
+                        <Eye className="h-4 w-4" />
+                        Detalhes
+                      </Button>
+                      <Button size="sm">
+                        <ArrowRightLeft className="h-4 w-4" />
+                        Transferir
+                      </Button>
+                    </div>
+                  }
+                />
+              </ComponentPreview>
+
+              <ComponentPreview title="Dialog" description="Modal global para edição, confirmação e fluxos críticos." code={operationalSnippets[1].code}>
+                <div className="rounded-md border border-line bg-white/70 p-4">
+                  <p className="text-sm leading-6 text-muted">Use modais para decisões com impacto real, como baixa patrimonial, restauração ou conclusão de fluxo.</p>
+                  <Button className="mt-4" onClick={() => setDialogOpen(true)}>
+                    Abrir exemplo
+                  </Button>
+                </div>
+              </ComponentPreview>
+
+              <ComponentPreview title="AssetTable" description="Tabela real de bens com badges, anexos, valores e ações." code={operationalSnippets[2].code}>
+                <AssetTable assets={sampleAssets} />
+              </ComponentPreview>
+
+              <ComponentPreview title="Cards de fila do dashboard" description="Movimentações e manutenções com paginação, setas e autoplay." code={operationalSnippets[3].code}>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <RecentMovementsCard movements={sampleMovements} />
+                  <MaintenanceQueueCard items={sampleMaintenanceQueue} />
+                </div>
+              </ComponentPreview>
+            </div>
+          </Section>
+
+          <Section
+            id="fluxos"
+            eyebrow="07 · Fluxos"
+            title="Padrões de fluxo"
+            description="Padrões compostos que aparecem dentro de páginas específicas e devem ser mantidos consistentes entre módulos."
+          >
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel className="p-5">
+                <h3 className="font-semibold">Tabs de detalhe</h3>
+                <div className="mt-4 grid gap-2 rounded-md border border-line bg-[#f4f7f6] p-1 sm:grid-cols-3">
+                  {[
+                    ["Detalhes", Boxes],
+                    ["Histórico", History],
+                    ["Arquivos", FileText]
+                  ].map(([label, Icon], index) => {
+                    const TabIcon = Icon as LucideIcon;
+                    return (
+                      <button
+                        key={String(label)}
+                        type="button"
+                        className={index === 0 ? "flex h-11 items-center justify-center gap-2 rounded-md border border-line bg-white font-mono text-xs font-semibold uppercase text-civic shadow-tight" : "flex h-11 items-center justify-center gap-2 rounded-md font-mono text-xs font-semibold uppercase text-muted"}
+                      >
+                        <TabIcon className="h-4 w-4" />
+                        {String(label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Timeline de movimentação</h3>
+                <ol className="mt-4 space-y-3">
+                  {["Transferência aprovada", "Cadastro inicial", "Manutenção registrada"].map((item, index) => (
+                    <li key={item} className="grid grid-cols-[32px_1fr] gap-3">
+                      <span className="relative flex justify-center">
+                        <span className="z-10 flex h-8 w-8 items-center justify-center rounded-full border border-civic/25 bg-civic/10 text-civic">
+                          <History className="h-4 w-4" />
+                        </span>
+                        {index < 2 ? <span className="absolute top-8 h-[calc(100%+12px)] w-px bg-line" /> : null}
+                      </span>
+                      <span className="rounded-md border border-line bg-white/70 p-3">
+                        <strong className="block text-sm text-graphite">{item}</strong>
+                        <span className="mt-1 block font-mono text-[11px] uppercase text-muted">Origem → destino · usuário responsável</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Wizard e revisão</h3>
+                <div className="mt-4 grid gap-2">
+                  {["Identificação", "Localização", "Valores", "Fotos&Docs", "Revisão"].map((step, index) => (
+                    <div key={step} className="flex items-center gap-3 rounded-md border border-line bg-white/70 p-3">
+                      <span className={index <= 2 ? "flex h-7 w-7 items-center justify-center rounded-md bg-civic font-mono text-xs text-white" : "flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white font-mono text-xs text-muted"}>
+                        {index + 1}
+                      </span>
+                      <span className="font-mono text-xs uppercase text-graphite">{step}</span>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Upload e documentos</h3>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {["Nota Fiscal", "Termo de Responsabilidade", "Manual do Produto", "Laudo Técnico"].map((document, index) => (
+                    <div key={document} className="rounded-md border border-dashed border-line bg-white/70 p-3">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
+                          <FileUp className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-graphite">{document}{index < 2 ? " *" : ""}</p>
+                          <p className="mt-1 font-mono text-[11px] uppercase text-muted">PDF, JPG, PNG · até 10MB</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">QR e etiquetas</h3>
+                <div className="mt-4 flex flex-col gap-4 rounded-md border border-line bg-white/70 p-4 sm:flex-row sm:items-center">
+                  <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-md border border-line bg-paper text-civic">
+                    <QrCode className="h-12 w-12" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-semibold">Etiqueta patrimonial</p>
+                    <p className="mt-1 min-w-0 truncate font-mono text-xs text-civic">PAT-CM-2026-INF-000001</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button size="sm">Baixar</Button>
+                      <Button size="sm" variant="secondary">Imprimir</Button>
+                    </div>
+                  </div>
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Modo operador</h3>
+                <div className="mt-4 rounded-md border border-dashed border-civic/45 bg-white/70 p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
+                      <ListChecks className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-mono text-[11px] uppercase text-civic">Bem em conferência</p>
+                      <h4 className="truncate text-xl font-semibold">Computador de Mesa</h4>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {["Localizado", "Em uso", "Funcionando", "Etiqueta legível"].map((item) => (
+                          <Badge key={item} tone="success">{item}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Panel>
+            </div>
+
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {flowPatterns.map(([title, text]) => (
+                <Panel key={title} className="p-4">
+                  <p className="font-mono text-[11px] uppercase text-civic">{title}</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">{text}</p>
+                </Panel>
+              ))}
+            </div>
+          </Section>
+
+          <Section
+            id="estados"
+            eyebrow="08 · Estados"
+            title="Estados e feedback operacional"
+            description="Feedbacks visuais deixam claro o que foi salvo, bloqueado, concluído ou exige decisão cuidadosa."
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              {statePatterns.map((state) => (
+                <Panel key={state.title} className="p-5">
+                  <div className="flex items-start gap-3">
+                    <Badge tone={state.tone}>{state.title}</Badge>
+                    <p className="text-sm leading-6 text-muted">{state.text}</p>
+                  </div>
+                </Panel>
+              ))}
+            </div>
+
+            <div className="mt-5 grid gap-4 lg:grid-cols-3">
+              <Panel className="p-5">
+                <h3 className="font-semibold">Alerta institucional</h3>
+                <div className="mt-4 rounded-md border border-civic/20 bg-civic/10 p-3 text-sm text-civic">
+                  Foto principal atualizada.
+                </div>
+                <div className="mt-3 rounded-md border border-amber/25 bg-amber/10 p-3 text-sm text-amber">
+                  Existem documentos obrigatórios pendentes.
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Confirmação destrutiva</h3>
+                <p className="mt-3 text-sm leading-6 text-muted">Use para restauração, baixa, exclusão lógica e cancelamento de fluxos críticos.</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="danger" size="sm">Confirmar baixa</Button>
+                  <Button variant="secondary" size="sm">Cancelar</Button>
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <h3 className="font-semibold">Somente leitura</h3>
+                <div className="mt-4 rounded-md border border-line bg-white/70 p-3">
+                  <p className="font-mono text-[11px] uppercase text-muted">Inventário concluído</p>
+                  <p className="mt-1 text-sm leading-6 text-muted">Campos permanecem consultáveis, mas ações de edição ficam desabilitadas.</p>
+                  <Button className="mt-3" variant="secondary" size="sm" disabled>Salvar conferência</Button>
+                </div>
+              </Panel>
+            </div>
+          </Section>
+
+          <Section
             id="padroes"
-            eyebrow="05 · Padrões"
+            eyebrow="09 · Padrões"
             title="Padrões de módulo"
             description="Filtros, tabelas, upload, wizards e timelines seguem padrões compartilhados para diminuir custo cognitivo."
           >
@@ -688,7 +1217,7 @@ export function DesignSystemPage() {
 
           <Section
             id="tecnologias"
-            eyebrow="06 · Stack"
+            eyebrow="10 · Stack"
             title="Tecnologias e responsabilidades"
             description="A página expõe apenas contexto técnico seguro. Segredos, tokens, hashes e lógica sensível não entram nesta documentação pública."
           >
@@ -709,7 +1238,7 @@ export function DesignSystemPage() {
 
           <Section
             id="codigo"
-            eyebrow="07 · Snippets"
+            eyebrow="11 · Snippets"
             title="Exemplos de uso"
             description="Snippets curados para orientar implementação sem expor arquivos inteiros ou detalhes sensíveis."
           >
@@ -727,6 +1256,20 @@ export function DesignSystemPage() {
           </Section>
         </div>
       </div>
+
+      <Dialog open={dialogOpen} title="Confirmar alteração" onClose={() => setDialogOpen(false)}>
+        <p className="text-sm leading-6 text-muted">
+          Este exemplo usa o mesmo modal global da aplicação para decisões importantes, mantendo fundo claro, foco visual e ação explícita.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDialogOpen(false)}>
+            Cancelar
+          </Button>
+          <Button onClick={() => setDialogOpen(false)}>
+            Confirmar
+          </Button>
+        </div>
+      </Dialog>
 
       <footer className="border-t border-line/80 py-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 font-mono text-xs uppercase text-muted sm:flex-row sm:items-center sm:justify-between">
