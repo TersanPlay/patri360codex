@@ -39,7 +39,7 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `POST /backups/:id/restore`
 - `DELETE /backups/:id`
 - `PUT /backups/settings`
-- `GET|POST|PUT|PATCH /users`
+- `GET|POST|PUT|PATCH|DELETE /users`
 - `GET /permissions`
 
 ## Uploads
@@ -98,3 +98,5 @@ Relatorios de auditoria usam `POST /api/reports/generate` com `type: "audit"` e 
 Backups registram eventos `BACKUP_CREATE`, `BACKUP_AUTOMATIC_CREATE`, `BACKUP_RESTORE`, `BACKUP_DELETE` e `BACKUP_RETENTION_PURGE`.
 
 Categorias e codigos patrimoniais registram `CATEGORY_CREATE`, `CATEGORY_UPDATE`, `CATEGORY_DISABLE` e `ASSET_CODE_GENERATE`.
+
+Usuarios removidos por `DELETE /api/users/:id` recebem exclusao logica: saem da listagem administrativa, ficam inativos e nao podem autenticar, mas permanecem no banco para preservar historicos e auditoria.

@@ -370,6 +370,96 @@ describe("Patrimonio360 API", () => {
     }
   });
 
+  it("soft deletes users while preserving historical references", async () => {
+    const adminAgent = request.agent(app);
+    const login = await adminAgent.post("/api/auth/login").send({
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD
+    });
+    expect(login.status).toBe(200);
+
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } });
+    const targetPassword = "UsuarioExcluir!2026";
+    const target = await prisma.user.create({
+      data: {
+        tenantId: admin.tenantId,
+        name: "Usuario Para Exclusao",
+        email: "usuario.excluir@orgao.gov.br",
+        passwordHash: await bcrypt.hash(targetPassword, 12),
+        role: "USUARIO",
+        position: "Operacao"
+      }
+    });
+    const asset = await prisma.asset.findFirstOrThrow({ where: { tenantId: admin.tenantId } });
+    await prisma.movement.create({
+      data: {
+        assetId: asset.id,
+        userId: target.id,
+        toDepartmentId: asset.departmentId,
+        type: "VALIDACAO",
+        reason: "Historico preservado para exclusao logica"
+      }
+    });
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: target.id,
+        token: "token-exclusao-logica",
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000)
+      }
+    });
+
+    const targetAgent = request.agent(app);
+    const targetLogin = await targetAgent.post("/api/auth/login").send({
+      email: target.email,
+      password: targetPassword
+    });
+    expect(targetLogin.status).toBe(200);
+
+    const selfDelete = await adminAgent.delete(`/api/users/${admin.id}`);
+    expect(selfDelete.status).toBe(400);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).deletedAt).toBeNull();
+
+    const deleted = await adminAgent.delete(`/api/users/${target.id}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.ok).toBe(true);
+
+    const listed = await adminAgent.get("/api/users");
+    expect(listed.status).toBe(200);
+    expect(listed.body.data.some((item: { id: string }) => item.id === target.id)).toBe(false);
+
+    const persisted = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
+    expect(persisted.deletedAt).toBeTruthy();
+    expect(persisted.active).toBe(false);
+    expect(await prisma.passwordResetToken.count({ where: { userId: target.id } })).toBe(0);
+    expect(await prisma.movement.count({ where: { userId: target.id } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "DELETE", entity: "User", entityId: target.id } })).toBe(1);
+
+    const loginAfterDelete = await request(app).post("/api/auth/login").send({
+      email: target.email,
+      password: targetPassword
+    });
+    expect(loginAfterDelete.status).toBe(401);
+
+    const staleSession = await targetAgent.get("/api/auth/me");
+    expect(staleSession.status).toBe(401);
+
+    const editDeleted = await adminAgent.put(`/api/users/${target.id}`).send({
+      name: "Usuario Alterado",
+      email: target.email,
+      role: "USUARIO",
+      position: "Outra operacao",
+      phone: "",
+      active: true
+    });
+    expect(editDeleted.status).toBe(404);
+
+    const reactivateDeleted = await adminAgent.patch(`/api/users/${target.id}/active`).send({ active: true });
+    expect(reactivateDeleted.status).toBe(404);
+
+    const passwordDeleted = await adminAgent.patch(`/api/users/${target.id}/password`).send({ password: "OutraSenhaForte!2026" });
+    expect(passwordDeleted.status).toBe(404);
+  });
+
   it("purges only known legacy seed fingerprints when explicitly allowed", async () => {
     await resetTestData();
 

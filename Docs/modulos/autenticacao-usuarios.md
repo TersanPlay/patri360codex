@@ -18,7 +18,7 @@ Controlar acesso ao sistema com sessao segura, perfis de permissao e gestao admi
 - RBAC no backend.
 - Reset de senha por email com token temporario armazenado como hash.
 - MFA TOTP opcional com QR de configuracao.
-- Gestao de usuarios: listar, criar, editar, ativar/desativar, alterar perfil e redefinir senha.
+- Gestao de usuarios: listar, criar, editar, ativar/desativar, excluir logicamente, alterar perfil e redefinir senha.
 
 ## API
 
@@ -33,6 +33,7 @@ Controlar acesso ao sistema com sessao segura, perfis de permissao e gestao admi
 - `POST /api/auth/mfa/disable`
 - `GET|POST /api/users`
 - `PUT /api/users/:id`
+- `DELETE /api/users/:id` (exclusao logica)
 - `PATCH /api/users/:id/active`
 - `PATCH /api/users/:id/password`
 - `GET /api/permissions`
@@ -45,4 +46,4 @@ Controlar acesso ao sistema com sessao segura, perfis de permissao e gestao admi
 
 ## Auditoria
 
-Eventos de login, logout, MFA, reset e envio de email sao registrados no backend.
+Eventos de login, logout, MFA, reset, envio de email e exclusao logica de usuarios sao registrados no backend.

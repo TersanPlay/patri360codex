@@ -14,6 +14,8 @@ const envPath = path.join(apiRoot, ".env");
 const args = process.argv.slice(2);
 const jsonMode = args.includes("--json");
 const resetMode = args.includes("--reset-password");
+const activateMode = args.includes("--activate");
+const deactivateMode = args.includes("--deactivate");
 const selfTestMode = args.includes("--self-test") || args.includes("-SelfTest");
 const helpMode = args.includes("--help") || args.includes("-h");
 const sensitiveKeys = new Set([
@@ -60,6 +62,8 @@ function printHelp() {
   console.log("  npm run agent:users");
   console.log("  npm run agent:users -- --json");
   console.log("  npm run agent:users -- --reset-password");
+  console.log("  npm run agent:users -- --activate");
+  console.log("  npm run agent:users -- --deactivate");
   console.log("  npm run agent:users -- --self-test");
   console.log("");
   console.log("O agente nunca exibe passwordHash, mfaSecret, tokens, JWT_SECRET ou senhas do .env.");
@@ -226,6 +230,7 @@ async function readNewPassword(prisma, tenantId) {
 
 async function listUsers(prisma) {
   const users = await prisma.user.findMany({
+    where: { deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -244,10 +249,11 @@ async function listUsers(prisma) {
   return users.map(toSafeUser);
 }
 
-async function findResetTarget(prisma, identifier) {
+async function findUserTarget(prisma, identifier) {
   const normalized = identifier.trim().toLowerCase();
   return prisma.user.findFirst({
     where: {
+      deletedAt: null,
       OR: [{ id: identifier.trim() }, { email: normalized }]
     },
     select: {
@@ -262,6 +268,24 @@ async function findResetTarget(prisma, identifier) {
   });
 }
 
+async function ensureCanDeactivate(prisma, user) {
+  if (user.role !== "ADMIN" || !user.active) return;
+
+  const activeAdmins = await prisma.user.count({
+    where: {
+      tenantId: user.tenantId,
+      role: "ADMIN",
+      active: true,
+      deletedAt: null,
+      id: { not: user.id }
+    }
+  });
+
+  if (activeAdmins === 0) {
+    throw new Error("Nao e possivel desativar o ultimo administrador ativo do orgao.");
+  }
+}
+
 async function resetPasswordInteractive(prisma) {
   const users = await listUsers(prisma);
   printUsers(users);
@@ -272,7 +296,7 @@ async function resetPasswordInteractive(prisma) {
     const identifier = (await rl.question("Email ou ID do usuario para redefinir senha: ")).trim();
     if (!identifier) throw new Error("Email ou ID e obrigatorio.");
 
-    user = await findResetTarget(prisma, identifier);
+    user = await findUserTarget(prisma, identifier);
     if (!user) throw new Error("Usuario nao encontrado.");
 
     console.log("");
@@ -311,6 +335,65 @@ async function resetPasswordInteractive(prisma) {
   console.log("");
   console.log("Senha redefinida com sucesso.");
   console.log("A senha nova nao foi impressa e nao foi gravada em logs.");
+}
+
+async function changeActiveInteractive(prisma, nextActive) {
+  const users = await listUsers(prisma);
+  printUsers(users);
+
+  const actionLabel = nextActive ? "ativar" : "desativar";
+  const confirmationText = nextActive ? "ATIVAR" : "DESATIVAR";
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const identifier = (await rl.question(`Email ou ID do usuario para ${actionLabel}: `)).trim();
+    if (!identifier) throw new Error("Email ou ID e obrigatorio.");
+
+    const user = await findUserTarget(prisma, identifier);
+    if (!user) throw new Error("Usuario nao encontrado.");
+
+    console.log("");
+    console.log(`Usuario selecionado: ${user.name} <${user.email}>`);
+    console.log(`Perfil: ${user.role} | ${activeLabel(user.active)} | Orgao: ${user.tenant?.name ?? "-"}`);
+
+    if (user.active === nextActive) {
+      console.log(`Usuario ja esta ${nextActive ? "ativo" : "inativo"}. Nenhuma alteracao foi feita.`);
+      return;
+    }
+
+    if (!nextActive) {
+      await ensureCanDeactivate(prisma, user);
+    }
+
+    const confirmation = (await rl.question(`Digite ${confirmationText} para ${actionLabel} este usuario: `)).trim();
+    if (confirmation !== confirmationText) {
+      console.log("Operacao cancelada. Nenhum usuario foi alterado.");
+      return;
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { active: nextActive }
+      }),
+      prisma.auditLog.create({
+        data: {
+          tenantId: user.tenantId,
+          action: nextActive ? "ACTIVATE_AGENT" : "DEACTIVATE_AGENT",
+          entity: "User",
+          entityId: user.id,
+          metadata: JSON.stringify({
+            source: "patri360-users-agent",
+            targetEmail: user.email
+          })
+        }
+      })
+    ]);
+
+    console.log("");
+    console.log(`Usuario ${nextActive ? "ativado" : "desativado"} com sucesso.`);
+  } finally {
+    rl.close();
+  }
 }
 
 function selfTest() {
@@ -353,8 +436,14 @@ if (selfTestMode) {
   process.exit(0);
 }
 
-if (jsonMode && resetMode) {
-  throw new Error("Use --json para listagem ou --reset-password para reset interativo, nao ambos.");
+const interactiveModeCount = [resetMode, activateMode, deactivateMode].filter(Boolean).length;
+
+if (jsonMode && interactiveModeCount > 0) {
+  throw new Error("Use --json apenas para listagem. Nao combine com modos interativos.");
+}
+
+if (interactiveModeCount > 1) {
+  throw new Error("Escolha apenas uma acao interativa: --reset-password, --activate ou --deactivate.");
 }
 
 loadLocalEnv();
@@ -365,6 +454,10 @@ const prisma = new PrismaClient();
 try {
   if (resetMode) {
     await resetPasswordInteractive(prisma);
+  } else if (activateMode) {
+    await changeActiveInteractive(prisma, true);
+  } else if (deactivateMode) {
+    await changeActiveInteractive(prisma, false);
   } else {
     const users = await listUsers(prisma);
     const payload = { data: users };

@@ -35,15 +35,19 @@ Executa o agente interativo de provisionamento. Ele pede os dados reais do orgao
 
 Se o email informado ja existir, o agente recusa a operacao e nao altera senha, role, nome, cargo ou status da conta existente. `npm run agent:admin` continua disponivel por compatibilidade e aponta para o mesmo fluxo com pergunta de tipo.
 
-## Listar usuarios e redefinir senha
+## Listar usuarios, ativar/desativar e redefinir senha
 
 ```bash
 npm run agent:users
 npm run agent:users -- --json
+npm run agent:users -- --activate
+npm run agent:users -- --deactivate
 npm run agent:users -- --reset-password
 ```
 
 Lista usuarios com campos seguros: nome, email, perfil, cargo, telefone, ativo/inativo, MFA, orgao, criacao e atualizacao. O agente nunca imprime `passwordHash`, `mfaSecret`, tokens, `JWT_SECRET`, senhas do `.env` ou senha antiga.
+
+As opcoes `--activate` e `--deactivate` sao interativas. O operador escolhe o usuario por email ou ID, confere nome/perfil/orgao e confirma digitando `ATIVAR` ou `DESATIVAR`. A desativacao bloqueia o login do usuario, registra auditoria `DEACTIVATE_AGENT` e impede desativar o ultimo administrador ativo do orgao. A ativacao registra auditoria `ACTIVATE_AGENT`.
 
 O reset de senha e interativo. O operador escolhe o usuario por email ou ID, confirma a operacao e preenche os campos ocultos `Nova senha` e `Confirmar nova senha`. A senha e validada pela politica do tenant, gravada apenas como hash e auditada como `PASSWORD_AGENT_RESET`.
 
@@ -95,6 +99,8 @@ npm run agent:restart -- --web-host 0.0.0.0
 npm run agent:restart -- --api-port 4000 --web-port 5174
 npm run agent:user -- --self-test
 npm run agent:users -- --self-test
+npm run agent:users -- --activate
+npm run agent:users -- --deactivate
 ```
 
 Use `--web-host 0.0.0.0` apenas quando firewall, dominio e acesso externo estiverem controlados.

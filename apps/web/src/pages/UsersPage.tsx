@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { KeyRound, QrCode, Save, ShieldCheck, UserPlus } from "lucide-react";
+import { KeyRound, QrCode, Save, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
@@ -27,6 +27,8 @@ export function UsersPage() {
   const [form, setForm] = useState(emptyUser);
   const [editing, setEditing] = useState(false);
   const [resetUser, setResetUser] = useState<User | null>(null);
+  const [deleteUser, setDeleteUser] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [resetPassword, setResetPassword] = useState("Patri360@123");
   const [mfaQr, setMfaQr] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -63,6 +65,25 @@ export function UsersPage() {
   const toggleActive = async (target: User) => {
     await api(`/api/users/${target.id}/active`, { method: "PATCH", json: { active: !target.active } });
     await load();
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteUser) return;
+    setDeleting(true);
+    try {
+      await api(`/api/users/${deleteUser.id}`, { method: "DELETE" });
+      if (form.id === deleteUser.id) {
+        setForm(emptyUser);
+        setEditing(false);
+      }
+      setMessage("Usuário excluído. O histórico foi preservado.");
+      setDeleteUser(null);
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível excluir o usuário.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const savePassword = async () => {
@@ -184,6 +205,16 @@ export function UsersPage() {
                       <Button size="sm" variant={item.active ? "danger" : "secondary"} onClick={() => void toggleActive(item)}>
                         {item.active ? "Desativar" : "Ativar"}
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={item.id === user?.id}
+                        title={item.id === user?.id ? "Você não pode excluir sua própria conta." : undefined}
+                        onClick={() => setDeleteUser(item)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Excluir
+                      </Button>
                     </div>
                   </div>
                 </article>
@@ -246,6 +277,23 @@ export function UsersPage() {
             <KeyRound className="h-4 w-4" />
             Salvar nova senha
           </Button>
+        </div>
+      </Dialog>
+
+      <Dialog open={Boolean(deleteUser)} title={`Excluir usuário - ${deleteUser?.name ?? ""}`} onClose={() => setDeleteUser(null)}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            Esta ação remove o usuário da lista, bloqueia o acesso ao sistema e preserva os registros históricos vinculados à conta.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setDeleteUser(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="danger" disabled={deleting} onClick={confirmDelete}>
+              <Trash2 className="h-4 w-4" />
+              {deleting ? "Excluindo..." : "Excluir usuário"}
+            </Button>
+          </div>
         </div>
       </Dialog>
     </>

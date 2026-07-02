@@ -46,7 +46,7 @@ authRouter.post(
     }
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
-    if (!user || !user.active) {
+    if (!user || !user.active || user.deletedAt) {
       res.status(401).json({ error: "Credenciais invalidas." });
       return;
     }
@@ -115,7 +115,7 @@ authRouter.post(
     }
 
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user?.mfaSecret || !authenticator.verify({ token: code, secret: user.mfaSecret })) {
+    if (!user || !user.active || user.deletedAt || !user.mfaSecret || !authenticator.verify({ token: code, secret: user.mfaSecret })) {
       res.status(401).json({ error: "Codigo MFA invalido." });
       return;
     }
@@ -159,7 +159,7 @@ authRouter.post(
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!email || !user || !user.active) {
+    if (!email || !user || !user.active || user.deletedAt) {
       res.json({ ok: true });
       return;
     }
@@ -209,7 +209,7 @@ authRouter.post(
     }
 
     const reset = await prisma.passwordResetToken.findUnique({ where: { token: hashResetToken(token) }, include: { user: true } });
-    if (!reset || reset.usedAt || reset.expiresAt < new Date()) {
+    if (!reset || reset.usedAt || reset.expiresAt < new Date() || reset.user.deletedAt) {
       res.status(400).json({ error: "Token invalido ou expirado." });
       return;
     }

@@ -26,7 +26,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const decoded = jwt.verify(token, config.jwtSecret) as SessionPayload;
     const user = await prisma.user.findUnique({ where: { id: decoded.sub } });
 
-    if (!user || !user.active) {
+    if (!user || !user.active || user.deletedAt) {
       res.status(401).json({ error: "Usuario inativo ou inexistente." });
       return;
     }
