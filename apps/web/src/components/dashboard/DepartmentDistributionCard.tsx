@@ -96,8 +96,8 @@ export function DepartmentDistributionCard({ departments }: { departments: Depar
         <p className="font-mono text-[11px] uppercase tracking-normal text-muted">Distribuição de bens por departamento</p>
       </div>
 
-      <div className="grid gap-4 p-4 lg:grid-cols-[210px_1fr]">
-        <div className="relative mx-auto h-[190px] w-[190px]">
+      <div className="grid gap-4 p-4 2xl:grid-cols-[176px_1fr]">
+        <div className="relative mx-auto h-[168px] w-[168px] sm:h-[184px] sm:w-[184px] 2xl:h-[172px] 2xl:w-[172px]">
           {distribution.length > 0 ? <Doughnut data={chartData} options={options} /> : null}
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
             <strong className="text-2xl font-semibold text-graphite">{formatNumber(total)}</strong>

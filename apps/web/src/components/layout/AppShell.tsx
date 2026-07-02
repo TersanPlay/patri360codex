@@ -22,7 +22,7 @@ import {
   X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { clsx } from "clsx";
 import { useAuth } from "../../context/AuthContext";
 import { useSettings } from "../../context/SettingsContext";
@@ -68,6 +68,7 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { getSetting } = useSettings();
   const navigate = useNavigate();
+  const location = useLocation();
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const organizationName = getSetting("perfil", "orgao", "Patrimônio360");
   const managementUnit = getSetting("perfil", "unidadeGestora", "controle público");
@@ -76,6 +77,7 @@ export function AppShell() {
   const pushEnabled = getSetting("notificacoes", "push", "ativo") === "ativo";
   const maintenanceAlerts = getSetting("notificacoes", "alertaManutencao", "ativo") === "ativo";
   const inventoryAlerts = getSetting("notificacoes", "alertaInventario", "ativo") === "ativo";
+  const isDashboard = location.pathname === "/app/dashboard";
 
   useEffect(() => {
     const term = query.trim();
@@ -315,7 +317,7 @@ export function AppShell() {
               </div>
             </div>
           </header>
-          <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8">
+          <div className={clsx("mx-auto px-4 py-6 sm:px-6 lg:px-8", isDashboard ? "max-w-[1880px]" : "max-w-[1480px]")}>
             <Outlet />
           </div>
         </main>

@@ -148,12 +148,10 @@ export function DashboardPage() {
         })}
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-        <div className="grid gap-4">
-          <DepartmentDistributionCard departments={data.departmentDistribution} />
-          <MaintenanceQueueCard items={data.maintenanceQueue} />
-        </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <DepartmentDistributionCard departments={data.departmentDistribution} />
         <RecentMovementsCard movements={data.recentMovements} />
+        <MaintenanceQueueCard items={data.maintenanceQueue} />
       </div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
