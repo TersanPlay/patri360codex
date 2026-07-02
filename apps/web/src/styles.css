@@ -106,9 +106,73 @@ body[data-technical-font="inativo"] .font-mono {
   background-size: 1024px 740px;
 }
 
+.module-card-grid {
+  position: relative;
+  isolation: isolate;
+}
+
+.module-card-grid::before {
+  content: "";
+  position: absolute;
+  inset: -0.9rem;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    linear-gradient(90deg, rgba(15, 118, 110, 0.1) 1px, transparent 1px),
+    linear-gradient(rgba(15, 118, 110, 0.08) 1px, transparent 1px);
+  background-size: 6.25rem 100%, 100% 5.5rem;
+  mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.module-card-link {
+  position: relative;
+  isolation: isolate;
+}
+
+.module-card-link::before,
+.module-card-link::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.72;
+  transition:
+    opacity 180ms ease,
+    background-color 180ms ease;
+}
+
+.module-card-link::before {
+  left: 50%;
+  top: calc(100% - 1px);
+  z-index: -1;
+  width: 1px;
+  height: 1rem;
+  background: linear-gradient(180deg, rgba(15, 118, 110, 0.35), rgba(15, 118, 110, 0));
+  transform: translateX(-0.5px);
+}
+
+.module-card-link::after {
+  left: 1rem;
+  right: 1rem;
+  top: calc(100% + 0.48rem);
+  z-index: -1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(15, 118, 110, 0.28), transparent);
+}
+
+.module-card-link:hover::before,
+.module-card-link:hover::after {
+  opacity: 1;
+}
+
 .focus-ring {
   outline: 2px solid rgba(15, 118, 110, 0.35);
   outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .module-card-grid::before {
+    background-size: 4.5rem 100%, 100% 4.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

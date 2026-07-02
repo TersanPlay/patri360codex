@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bell, Building2, Check, DatabaseBackup, LockKeyhole, Mail, Palette, Save, Send, Settings2, ShieldCheck } from "lucide-react";
+import { Bell, Building2, Check, DatabaseBackup, LockKeyhole, Mail, Palette, Save, Send, Settings2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { Badge } from "../components/ui/Badge";
@@ -581,29 +581,6 @@ export function SettingsPage() {
                     </div>
                     <div className="shrink-0">{statusBadge(definition.status)}</div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel className="p-5">
-            <div className="mb-4 flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-civic/20 bg-civic/10 text-civic">
-                <ShieldCheck className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-lg font-semibold text-graphite">Impacto no sistema</h2>
-                <p className="text-sm text-muted">O painel abaixo diferencia regras aplicadas agora de integrações preparadas.</p>
-              </div>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-2">
-              {activeGroup.settings.map((definition) => (
-                <div key={`${valueKey(definition.section, definition.key)}-impact`} className="rounded-md border border-line bg-white/70 p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="font-semibold text-graphite">{definition.label}</p>
-                    {statusBadge(definition.status)}
-                  </div>
-                  <p className="text-sm leading-relaxed text-muted">{definition.impact}</p>
                 </div>
               ))}
             </div>
