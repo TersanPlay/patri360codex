@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, Eye, Filter, History, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { AlertTriangle, Download, Eye, History, Search, ShieldCheck, UserRound } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";

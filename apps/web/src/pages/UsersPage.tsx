@@ -28,7 +28,6 @@ export function UsersPage() {
   const [editing, setEditing] = useState(false);
   const [resetUser, setResetUser] = useState<User | null>(null);
   const [resetPassword, setResetPassword] = useState("Patri360@123");
-  const [resetToken, setResetToken] = useState("");
   const [mfaQr, setMfaQr] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [message, setMessage] = useState("");
@@ -74,12 +73,11 @@ export function UsersPage() {
   };
 
   const requestReset = async () => {
-    const response = await api<{ token?: string }>("/api/auth/password-reset/request", {
+    await api("/api/auth/password-reset/request", {
       method: "POST",
       json: { email: form.email || user?.email }
     });
-    setResetToken(response.token ?? "");
-    setMessage("Token local de reset gerado.");
+    setMessage("Se o email existir, as instrucoes de reset foram enviadas.");
   };
 
   const setupMfa = async () => {
@@ -231,9 +229,8 @@ export function UsersPage() {
                 ) : null}
               </div>
               <div className="rounded-md border border-line bg-white/70 p-3">
-                <p className="mb-3 text-sm text-muted">Gerar token local de reset para o email informado no formulário.</p>
-                <Button variant="secondary" onClick={requestReset}>Gerar token de reset</Button>
-                {resetToken ? <p className="mt-3 break-all font-mono text-xs text-civic">{resetToken}</p> : null}
+                <p className="mb-3 text-sm text-muted">Enviar instrucoes de reset para o email informado no formulario.</p>
+                <Button variant="secondary" onClick={requestReset}>Enviar reset por email</Button>
               </div>
             </div>
           </Panel>

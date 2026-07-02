@@ -10,6 +10,8 @@ import { purgeMockData } from "../prisma/purge-mock-data.js";
 import { createApp } from "./app.js";
 import { prisma } from "./db.js";
 import { backupFilePath, runAutomaticBackupIfDue } from "./services/backups.js";
+import { hashResetToken } from "./services/email.js";
+import { clearThrottle } from "./services/throttle.js";
 
 const app = createApp();
 const ADMIN_EMAIL = "admin.qa@orgao.gov.br";
@@ -136,6 +138,7 @@ async function createTestFixture() {
 
 beforeEach(async () => {
   await resetTestData();
+  clearThrottle();
   await createTestFixture();
 });
 
@@ -196,6 +199,42 @@ describe("Patrimonio360 API", () => {
 
     expect(response.status).toBe(201);
     expect(response.body.ok).toBe(true);
+    expect(await prisma.contactMessage.count({ where: { email: "maria.qa@orgao.gov.br" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "EMAIL_SKIPPED", entity: "ContactMessage" } })).toBe(1);
+  });
+
+  it("requests password reset by email without exposing the token", async () => {
+    const response = await request(app).post("/api/auth/password-reset/request").send({ email: ADMIN_EMAIL });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true });
+
+    const reset = await prisma.passwordResetToken.findFirstOrThrow({
+      include: { user: true },
+      orderBy: { createdAt: "desc" }
+    });
+    expect(reset.user.email).toBe(ADMIN_EMAIL);
+    expect(reset.token).toHaveLength(64);
+    expect(response.body.token).toBeUndefined();
+    expect(await prisma.auditLog.count({ where: { action: "EMAIL_SKIPPED", entity: "User" } })).toBe(1);
+
+    const rawToken = "token-reset-controlado-para-teste";
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: reset.userId,
+        token: hashResetToken(rawToken),
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000)
+      }
+    });
+
+    const confirm = await request(app).post("/api/auth/password-reset/confirm").send({
+      token: rawToken,
+      password: "NovaSenha!2026"
+    });
+    expect(confirm.status).toBe(200);
+
+    const login = await request(app).post("/api/auth/login").send({ email: ADMIN_EMAIL, password: "NovaSenha!2026" });
+    expect(login.status).toBe(200);
   });
 
   it("bootstraps the real seed without operational mock data", async () => {
@@ -426,6 +465,14 @@ describe("Patrimonio360 API", () => {
       items: [{ section: "aparencia", key: "background", value: "branco" }]
     });
     expect(invalidSettings.status).toBe(400);
+
+    const emailStatus = await agent.get("/api/email/status");
+    expect(emailStatus.status).toBe(200);
+    expect(emailStatus.body.data.profiles.map((profile: { profile: string }) => profile.profile)).toEqual(["institutional", "hotmail"]);
+
+    const emailTest = await agent.post("/api/email/test").send({ to: "destino.qa@orgao.gov.br", profile: "institutional" });
+    expect(emailTest.status).toBe(400);
+    expect(emailTest.body.error).toContain("Email desativado");
 
     const weakPassword = await agent.patch(`/api/users/${login.body.user.id}/password`).send({ password: "fraca123" });
     expect(weakPassword.status).toBe(400);

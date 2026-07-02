@@ -12,7 +12,6 @@ import {
   CircleX,
   CheckCircle2,
   ChevronDown,
-  ClipboardCheck,
   Flag,
   ListChecks,
   Monitor,
@@ -207,20 +206,6 @@ const conditionGroups: { key: ConditionKey; title: string; options: Option[] }[]
     ].map(([value, label]) => ({ value, label }))
   }
 ];
-
-const quickConditionValues: Record<ConditionKey, string[]> = {
-  operationalConditions: [
-    "EM_USO",
-    "FUNCIONANDO_NORMALMENTE",
-    "FUNCIONANDO_PARCIALMENTE",
-    "INOPERANTE",
-    "NECESSITA_MANUTENCAO_CORRETIVA",
-    "SEM_TESTES_NO_MOMENTO"
-  ],
-  physicalConditions: ["EXCELENTE_ESTADO", "BOM_ESTADO", "ESTADO_REGULAR", "MAU_ESTADO", "ETIQUETA_ILEGIVEL", "SEM_ETIQUETA_PATRIMONIAL"],
-  administrativeConditions: ["LOCALIZADO_SETOR_CORRETO", "LOCALIZADO_SETOR_DIVERGENTE", "RESPONSAVEL_NAO_IDENTIFICADO", "CADASTRO_DESATUALIZADO"],
-  technicalComplements: ["ACESSORIOS_COMPLETOS", "ACESSORIOS_INCOMPLETOS", "SEM_CABO_ENERGIA", "SEM_TONER_CARTUCHO", "NECESSITA_ATUALIZACAO_CADASTRAL"]
-};
 
 const operatorQuickChips: { key: ConditionKey; value: string; label: string; className: string }[] = [
   { key: "operationalConditions", value: "EM_USO", label: "Em uso", className: "border-sky-200 bg-sky-50 text-sky-700" },
@@ -618,7 +603,6 @@ export function InventoriesPage() {
                 item={currentItem}
                 itemIndex={currentItemIndex}
                 items={selectedItems}
-                summary={selectedSummary}
                 readOnly={Boolean(isSelectedReadOnly)}
                 highlightedItemId={highlightedItemId}
                 lastSavedItemId={lastSavedItemId}
@@ -661,44 +645,6 @@ export function InventoriesPage() {
         />
       ) : null}
     </>
-  );
-}
-
-function InventorySummaryPanel({ summary, finished }: { summary: InventorySummary; finished: boolean }) {
-  const cards = [
-    { label: "Total", value: summary.total, tone: "neutral" as const },
-    { label: "Conferidos", value: summary.checked, tone: summary.checked > 0 ? ("success" as const) : ("neutral" as const) },
-    { label: "Pendentes", value: summary.pending, tone: summary.pending > 0 ? ("warning" as const) : ("success" as const) },
-    { label: "Localizados", value: summary.localized, tone: "success" as const },
-    { label: "Não localizados", value: summary.notLocalized, tone: summary.notLocalized > 0 ? ("danger" as const) : ("neutral" as const) },
-    { label: "Divergentes", value: summary.divergent, tone: summary.divergent > 0 ? ("warning" as const) : ("neutral" as const) },
-    { label: "Transferidos", value: summary.transferred, tone: "neutral" as const },
-    { label: "Baixados", value: summary.retired, tone: "neutral" as const },
-    { label: "Sem etiqueta", value: summary.noTag, tone: summary.noTag > 0 ? ("warning" as const) : ("neutral" as const) },
-    { label: "Em análise", value: summary.inAnalysis, tone: summary.inAnalysis > 0 ? ("warning" as const) : ("neutral" as const) }
-  ];
-
-  return (
-    <div className="mb-5 rounded-md border border-line bg-[#f8fcfb] p-4">
-      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="font-semibold text-graphite">Resumo da conferência</h3>
-          <p className="font-mono text-xs uppercase text-muted">{finished ? "fechamento registrado" : "acompanhamento em tempo real"}</p>
-        </div>
-        <Badge tone={summary.percent >= 100 ? "success" : "warning"}>{summary.percent}% concluído</Badge>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        {cards.map((card) => (
-          <div key={card.label} className="rounded-md border border-line bg-white/80 p-3">
-            <p className="font-mono text-[10px] uppercase text-muted">{card.label}</p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <strong className="text-xl text-graphite">{card.value}</strong>
-              <Badge tone={card.tone}>{card.label}</Badge>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -1048,7 +994,6 @@ function InventoryOperatorWorkbench({
   item,
   itemIndex,
   items,
-  summary,
   readOnly,
   highlightedItemId,
   lastSavedItemId,
@@ -1060,7 +1005,6 @@ function InventoryOperatorWorkbench({
   item: InventoryItem | null;
   itemIndex: number;
   items: InventoryItem[];
-  summary: InventorySummary;
   readOnly: boolean;
   highlightedItemId: string;
   lastSavedItemId: string;
@@ -1310,31 +1254,6 @@ function InventoryOperatorWorkbench({
   );
 }
 
-function OperatorSummaryStrip({ summary }: { summary: InventorySummary }) {
-  const items = [
-    { label: "Conferidos", value: summary.checked, tone: summary.checked > 0 ? ("success" as const) : ("neutral" as const) },
-    { label: "Pendentes", value: summary.pending, tone: summary.pending > 0 ? ("warning" as const) : ("success" as const) },
-    { label: "Localizados", value: summary.localized, tone: "success" as const },
-    { label: "Divergentes", value: summary.divergent, tone: summary.divergent > 0 ? ("warning" as const) : ("neutral" as const) },
-    { label: "Não localizados", value: summary.notLocalized, tone: summary.notLocalized > 0 ? ("danger" as const) : ("neutral" as const) },
-    { label: "Sem etiqueta", value: summary.noTag, tone: summary.noTag > 0 ? ("warning" as const) : ("neutral" as const) }
-  ];
-
-  return (
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-      {items.map((item) => (
-        <div key={item.label} className="rounded-md border border-line bg-white/80 p-3">
-          <p className="font-mono text-[10px] uppercase text-muted">{item.label}</p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <strong className="text-lg text-graphite">{item.value}</strong>
-            <Badge tone={item.tone}>{item.label}</Badge>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function InventoryQueue({
   items,
   selectedItemId,
@@ -1378,15 +1297,6 @@ function InventoryQueue({
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-[#fdfdfd]/80 px-3 py-2">
-      <span className="font-mono text-[10px] uppercase text-muted">{label}</span>
-      <strong className="truncate text-right text-graphite">{value}</strong>
     </div>
   );
 }
@@ -1449,198 +1359,6 @@ function OperatorStepper({ states }: { states: ("done" | "active" | "todo")[] })
         })}
       </ol>
     </aside>
-  );
-}
-
-function InventoryItemCard({
-  item,
-  onSave,
-  readOnly,
-  highlighted
-}: {
-  item: InventoryItem;
-  onSave: (itemId: string, draft: InventoryDraft) => Promise<void>;
-  readOnly: boolean;
-  highlighted: boolean;
-}) {
-  const [draft, setDraft] = useState<InventoryDraft>(() => itemToDraft(item));
-  const [saving, setSaving] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [savedCollapsed, setSavedCollapsed] = useState(false);
-
-  useEffect(() => {
-    setDraft(itemToDraft(item));
-  }, [item]);
-
-  const situationOptions = useMemo(() => {
-    if (mainSituations.some((option) => option.value === draft.situation)) return mainSituations;
-    return [...mainSituations, { label: `${draft.situation.replaceAll("_", " ")} (legado)`, value: draft.situation }];
-  }, [draft.situation]);
-
-  const selectedTotal =
-    draft.operationalConditions.length +
-    draft.physicalConditions.length +
-    draft.administrativeConditions.length +
-    draft.technicalComplements.length;
-
-  const setSituation = (situation: string) => {
-    if (readOnly) return;
-    setDraft((current) => ({
-      ...current,
-      situation,
-      operationalConditions: situation === "LOCALIZADO" ? current.operationalConditions : [],
-      physicalConditions: situation === "LOCALIZADO" ? current.physicalConditions : [],
-      administrativeConditions: situation === "LOCALIZADO" ? current.administrativeConditions : [],
-      technicalComplements: situation === "LOCALIZADO" ? current.technicalComplements : []
-    }));
-  };
-
-  const toggle = (key: ConditionKey, value: string) => {
-    if (readOnly) return;
-    setDraft((current) => {
-      const values = current[key];
-      return {
-        ...current,
-        [key]: values.includes(value) ? values.filter((itemValue) => itemValue !== value) : [...values, value]
-      };
-    });
-  };
-
-  const resetLocalizadoDetails = () => {
-    if (readOnly) return;
-    setDraft((current) => ({
-      ...current,
-      operationalConditions: [],
-      physicalConditions: [],
-      administrativeConditions: [],
-      technicalComplements: []
-    }));
-  };
-
-  const submit = async () => {
-    if (readOnly) return;
-    setSaving(true);
-    try {
-      await onSave(item.id, draft.situation === "LOCALIZADO" ? draft : clearDraftDetails(draft));
-      setSavedCollapsed(true);
-      setCollapsed(true);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const savedIndicatorVisible = collapsed && (savedCollapsed || item.situation !== "NAO_CONFERIDO");
-
-  return (
-    <article
-      id={`inventory-item-${item.id}`}
-      className={clsx(
-        "overflow-hidden rounded-md border bg-white/70 transition duration-500",
-        highlighted ? "border-civic shadow-[0_0_0_3px_rgba(15,118,110,.16),0_18px_60px_rgba(15,118,110,.16)]" : "border-line"
-      )}
-    >
-      <div className="border-b border-dashed border-civic/35 bg-[#f4fbf9] p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-civic/25 bg-white/85 text-civic shadow-tight">
-              <ScanLine className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-mono text-[10px] uppercase text-civic">Bem em conferência</p>
-                {item.situation !== "NAO_CONFERIDO" ? <Badge tone="success">conferido</Badge> : <Badge>pendente</Badge>}
-              </div>
-              <h3 className="mt-1 text-base font-semibold text-graphite sm:text-lg">{item.asset.name}</h3>
-              <p className="mt-2 font-mono text-xs uppercase text-muted">
-                {item.asset.code} · {item.asset.department.name}
-              </p>
-              {item.checkedAt ? (
-                <p className="mt-2 inline-flex items-center gap-2 font-mono text-xs uppercase text-civic">
-                  <CheckCircle2 className="h-4 w-4" />
-                  última conferência registrada
-                </p>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex w-full flex-col gap-2 lg:w-[320px]">
-            {collapsed ? (
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-                {savedIndicatorVisible ? (
-                  <span className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 font-mono text-[11px] font-semibold uppercase text-sky-700">
-                    <ThumbsUp className="h-4 w-4" />
-                    Conferência salva
-                  </span>
-                ) : null}
-                <Button type="button" variant="secondary" size="sm" onClick={() => setCollapsed(false)} aria-expanded={false}>
-                  <ChevronDown className="h-4 w-4" />
-                  Expandir
-                </Button>
-              </div>
-            ) : (
-              <>
-                <Field label="Status principal">
-                  <CustomSelect value={draft.situation} onChange={setSituation} options={situationOptions} disabled={readOnly} />
-                </Field>
-                <div className="flex justify-end">
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setCollapsed(true)} aria-expanded>
-                    <ChevronDown className="h-4 w-4 rotate-180" />
-                    Recolher
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      {!collapsed ? (
-      <div className="p-4">
-      {draft.situation === "LOCALIZADO" ? (
-        <div className="mt-4 rounded-md border border-civic/20 bg-[#f8fcfb] p-4">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <ClipboardCheck className="h-5 w-5 text-civic" />
-              <div>
-                <h4 className="font-semibold">Painel complementar do bem localizado</h4>
-                <p className="text-sm text-muted">Marque tudo que foi observado durante a conferência física.</p>
-              </div>
-            </div>
-            <Badge tone={selectedTotal > 0 ? "success" : "warning"}>{selectedTotal} marcações</Badge>
-          </div>
-          <div className="grid gap-4">
-            {conditionGroups.map((group) => (
-              <ConditionGroup key={group.key} group={group} values={draft[group.key]} disabled={readOnly} onToggle={(value) => toggle(group.key, value)} />
-            ))}
-          </div>
-          <div className="mt-4 flex justify-end">
-            <Button type="button" variant="secondary" size="sm" onClick={resetLocalizadoDetails} disabled={readOnly}>
-              <RotateCcw className="h-4 w-4" />
-              Limpar complementos
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 rounded-md border border-line bg-white/70 p-3 text-sm text-muted">
-          O detalhamento físico e técnico fica disponível quando o status principal é <strong className="text-graphite">Localizado</strong>.
-        </div>
-      )}
-
-      <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
-        <Field label="Observação da conferência">
-          <Textarea
-            value={draft.comment}
-            disabled={readOnly}
-            onChange={(event) => setDraft((current) => ({ ...current, comment: event.target.value }))}
-            placeholder="Ex.: impressora localizada na Administração Geral, com etiqueta ilegível e toner pendente."
-          />
-        </Field>
-        <Button type="button" className="lg:mb-0" onClick={() => void submit()} disabled={readOnly || saving}>
-          {readOnly ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-          {readOnly ? "Inventário concluído" : saving ? "Salvando..." : "Salvar conferência"}
-        </Button>
-      </div>
-      </div>
-      ) : null}
-    </article>
   );
 }
 
@@ -1764,51 +1482,6 @@ function AdvancedConditionPanel({
         </div>
       </div>
     </div>
-  );
-}
-
-function ConditionGroup({
-  group,
-  values,
-  disabled,
-  onToggle
-}: {
-  group: { title: string; options: Option[] };
-  values: string[];
-  disabled: boolean;
-  onToggle: (value: string) => void;
-}) {
-  return (
-    <section className="rounded-md border border-line bg-white/76 p-3">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h5 className="font-mono text-[11px] uppercase text-muted">{group.title}</h5>
-        <span className="font-mono text-[11px] uppercase text-muted">{values.length} selecionados</span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {group.options.map((option) => {
-          const active = values.includes(option.value);
-          const tone = chipTone(option.value);
-          return (
-            <button
-              key={option.value}
-              type="button"
-              disabled={disabled}
-              onClick={() => onToggle(option.value)}
-              className={clsx(
-                "rounded border px-3 py-2 text-left font-mono text-[11px] uppercase transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-civic disabled:cursor-not-allowed disabled:opacity-70",
-                !active && "border-line bg-white/80 text-muted hover:border-civic hover:text-civic",
-                active && tone === "success" && "border-civic/25 bg-civic/10 text-civic",
-                active && tone === "danger" && "border-danger/25 bg-danger/10 text-danger",
-                active && tone === "warning" && "border-amber/30 bg-amber/10 text-amber"
-              )}
-              aria-pressed={active}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </section>
   );
 }
 

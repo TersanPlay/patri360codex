@@ -11,6 +11,7 @@ import { backupsRouter } from "./routes/backups.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { departmentsRouter } from "./routes/departments.js";
+import { emailRouter } from "./routes/email.js";
 import { inventoriesRouter } from "./routes/inventories.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
 import { qrRouter } from "./routes/qr.js";
@@ -47,6 +48,7 @@ export function createApp() {
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/search", searchRouter);
   app.use("/api/departments", departmentsRouter);
+  app.use("/api/email", emailRouter);
   app.use("/api/categories", categoriesRouter);
   app.use("/api/assets", assetsRouter);
   app.use("/api/maintenance", maintenanceRouter);

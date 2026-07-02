@@ -13,6 +13,7 @@ Esta pasta organiza a documentacao funcional e tecnica do Patrimonio360. Use est
 - [Politica Zero Mock](tecnico/politica-zero-mock.md)
 - [Modelo de dados](tecnico/modelo-de-dados.md)
 - [API REST](tecnico/api-rest.md)
+- [Servico de email Outlook/Microsoft](tecnico/email-outlook-microsoft.md)
 - [Frontend e UX](tecnico/frontend-ux.md)
 - [QA operacional por fase](tecnico/qa-operacional.md)
 - [Modelo para novos documentos de modulo](modelo-de-modulo.md)

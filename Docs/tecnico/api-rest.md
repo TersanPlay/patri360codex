@@ -8,7 +8,7 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `POST /contact`: registra mensagem publica da landing page.
 - `POST /auth/login`: login com email e senha.
 - `POST /auth/mfa/verify-login`: segunda etapa de login MFA.
-- `POST /auth/password-reset/request`: gera token local de reset.
+- `POST /auth/password-reset/request`: envia instrucoes de reset por email quando a conta existe.
 - `POST /auth/password-reset/confirm`: confirma reset com token.
 
 ## Rotas Autenticadas
@@ -31,6 +31,8 @@ A API e montada em `apps/api/src/app.ts`. Todas as rotas abaixo usam prefixo `/a
 - `GET|POST /reports`
 - `GET /reports/options`
 - `GET|PUT /settings`
+- `GET /email/status`
+- `POST /email/test`
 - `GET /audit`
 - `GET|POST /backups`
 - `GET /backups/:id/download`

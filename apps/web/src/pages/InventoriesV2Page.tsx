@@ -1,12 +1,9 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  Ban,
-  CheckCircle2,
   Copy,
   FileUp,
-  Filter,
   Flag,
   ListFilter,
   Monitor,
@@ -14,8 +11,7 @@ import {
   Play,
   QrCode,
   Save,
-  Search,
-  X
+  Search
 } from "lucide-react";
 import { clsx } from "clsx";
 import { Badge } from "../components/ui/Badge";
@@ -173,7 +169,6 @@ const conditionGroups: { key: ConditionKey; shortTitle: string; title: string; o
   }
 ];
 
-const activeInventoryStatuses = new Set(["EM_ANDAMENTO", "ATIVO"]);
 const terminalInventoryStatuses = new Set(["CONCLUIDO", "CANCELADO"]);
 
 export function InventoriesV2Page() {
@@ -841,16 +836,6 @@ function situationTone(value: string) {
   if (value === "NAO_LOCALIZADO" || value === "BAIXADO") return "danger" as const;
   if (value === "DIVERGENTE" || value === "SEM_ETIQUETA" || value === "EM_ANALISE") return "warning" as const;
   return "neutral" as const;
-}
-
-function inventoryStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    ATIVO: "ativo",
-    EM_ANDAMENTO: "em andamento",
-    CONCLUIDO: "concluido",
-    CANCELADO: "cancelado"
-  };
-  return labels[status] ?? status.replaceAll("_", " ").toLowerCase();
 }
 
 function formatDateTime(value: string) {

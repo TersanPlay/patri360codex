@@ -28,6 +28,7 @@ Estas chaves já alteram comportamento real do sistema:
 - `perfil.orgao`: aparece em relatórios, cabeçalhos e identificação institucional.
 - `perfil.unidadeGestora`: referência administrativa padrão.
 - `perfil.responsavelPatrimonio`: referência operacional para relatórios e conferências.
+- `notificacoes.email`: controla o uso do servico de email Outlook/Microsoft quando `EMAIL_ENABLED=true`.
 - `notificacoes.push`, `notificacoes.alertaManutencao`, `notificacoes.alertaInventario`: controlam alertas internos no app.
 - `seguranca.sessaoHoras`: define expiração do JWT e do cookie de sessão no login.
 - `seguranca.exigirMfaGestores`: exige etapa MFA para Admin/Gestor quando MFA estiver configurado.
@@ -45,7 +46,6 @@ Estas chaves já alteram comportamento real do sistema:
 
 Estas chaves aparecem no painel para deixar o produto preparado, mas não enviam mensagens externas nesta fase:
 
-- `notificacoes.email`
 - `notificacoes.whatsapp`
 
 ## Auditoria
@@ -94,4 +94,4 @@ A tela de auditoria exporta via `/api/reports/generate` com `type: "audit"`, usa
 
 ## Pontos de Atenção
 
-Email e WhatsApp seguem como configurações preparadas. O envio externo só deve ser ligado quando houver provedor, credenciais e auditoria de falha/sucesso configurados.
+Email usa o servico Outlook/Microsoft quando o ambiente possui credenciais. WhatsApp segue como configuracao preparada para integracao futura.

@@ -10,6 +10,8 @@ const env = {
   INIT_DB_PATH: testDbPath,
   JWT_SECRET: "patri360-test-secret-with-more-than-32-characters",
   WEB_ORIGIN: "http://localhost:5173",
+  EMAIL_ENABLED: "false",
+  EMAIL_DEFAULT_PROFILE: "institutional",
   PORT: "4000"
 };
 

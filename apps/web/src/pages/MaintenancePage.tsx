@@ -6,7 +6,6 @@ import {
   Edit3,
   FileUp,
   Paperclip,
-  RotateCcw,
   Save,
   Search,
   Wrench,

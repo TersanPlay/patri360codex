@@ -9,7 +9,9 @@ import { prisma } from "../db.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { requireAuth, signSession } from "../middleware/auth.js";
 import { auditLog } from "../services/audit.js";
+import { hashResetToken, sendEmail } from "../services/email.js";
 import { getSettingValue, validatePasswordForTenant } from "../services/settings.js";
+import { checkThrottle } from "../services/throttle.js";
 
 export const authRouter = Router();
 
@@ -149,20 +151,40 @@ authRouter.post(
 authRouter.post(
   "/password-reset/request",
   asyncHandler(async (req, res) => {
-    const email = String(req.body.email ?? "").toLowerCase().trim();
+    const email = cleanEmail(req.body.email);
+    const throttle = checkThrottle(`password-reset:${req.ip}:${email || "invalid"}`, 5, 15 * 60 * 1000);
+    if (!throttle.allowed) {
+      res.status(429).json({ error: "Muitas solicitacoes de reset. Tente novamente mais tarde." });
+      return;
+    }
+
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
+    if (!email || !user || !user.active) {
       res.json({ ok: true });
       return;
     }
 
-    const token = crypto.randomBytes(24).toString("hex");
+    const token = crypto.randomBytes(32).toString("base64url");
+    const tokenHash = hashResetToken(token);
+    const resetUrl = `${config.email.baseUrl.replace(/\/$/, "")}/login?resetToken=${encodeURIComponent(token)}`;
     await prisma.passwordResetToken.create({
       data: {
         userId: user.id,
-        token,
+        token: tokenHash,
         expiresAt: new Date(Date.now() + 30 * 60 * 1000)
       }
+    });
+
+    await sendEmail({
+      tenantId: user.tenantId,
+      userId: user.id,
+      to: user.email,
+      subject: "Redefinicao de senha do Patrimonio360",
+      text: `Solicitamos a redefinicao de senha do Patrimonio360. Acesse o link em ate 30 minutos: ${resetUrl}`,
+      html: `<p>Solicitamos a redefinicao de senha do <strong>Patrimonio360</strong>.</p><p>Use o link abaixo em ate 30 minutos:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>Se voce nao solicitou esta acao, ignore esta mensagem.</p>`,
+      entity: "User",
+      entityId: user.id,
+      metadata: { template: "password-reset" }
     });
 
     await auditLog({
@@ -173,7 +195,7 @@ authRouter.post(
       entityId: user.id
     });
 
-    res.json({ ok: true, token });
+    res.json({ ok: true });
   })
 );
 
@@ -186,7 +208,7 @@ authRouter.post(
       return;
     }
 
-    const reset = await prisma.passwordResetToken.findUnique({ where: { token }, include: { user: true } });
+    const reset = await prisma.passwordResetToken.findUnique({ where: { token: hashResetToken(token) }, include: { user: true } });
     if (!reset || reset.usedAt || reset.expiresAt < new Date()) {
       res.status(400).json({ error: "Token invalido ou expirado." });
       return;
@@ -210,6 +232,12 @@ authRouter.post(
     res.json({ ok: true });
   })
 );
+
+function cleanEmail(value: unknown) {
+  if (typeof value !== "string") return "";
+  const email = value.toLowerCase().trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email.slice(0, 160) : "";
+}
 
 authRouter.post(
   "/logout",

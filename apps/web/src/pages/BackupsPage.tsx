@@ -18,7 +18,7 @@ import { Field, Input } from "../components/ui/Field";
 import { Panel, SectionHeader } from "../components/ui/Panel";
 import { StatCard } from "../components/ui/StatCard";
 import { TableShell } from "../components/ui/TableShell";
-import { api, dateLabel, downloadApiFile } from "../lib/api";
+import { api, downloadApiFile } from "../lib/api";
 import type { BackupRecord, BackupSummary } from "../types";
 
 type BackupsResponse = {

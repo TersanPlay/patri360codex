@@ -14,7 +14,7 @@ Apresentar o Patrimonio360 como solucao para administracao publica antes do logi
 - Hero institucional.
 - Secoes de recursos, beneficios e conformidade.
 - Footer/contato institucional.
-- Formulario de contato funcional com validacao e registro no backend.
+- Formulario de contato funcional com validacao, registro no backend e notificacao por email quando o servico estiver configurado.
 - Atalho para login.
 - Imagem visual em `apps/web/public/hero-patrimonio360.png`.
 
@@ -38,4 +38,4 @@ A landing mantem a direcao visual do app:
 
 ## Pontos de Atencao
 
-O contato fica registrado localmente e auditado. Envio externo por email/CRM ainda depende de provedor futuro.
+O contato fica registrado localmente e auditado. Quando `EMAIL_ENABLED=true`, o backend tenta notificar o responsavel por email sem bloquear o registro se o envio falhar.

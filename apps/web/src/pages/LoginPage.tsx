@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ArrowLeft, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
@@ -16,11 +16,20 @@ export function LoginPage() {
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
+  const [resetStatus, setResetStatus] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { login, verifyMfaLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/app/dashboard";
+
+  useEffect(() => {
+    const token = new URLSearchParams(location.search).get("resetToken");
+    if (token) {
+      setResetToken(token);
+      setResetStatus("Token de redefinicao recebido. Informe uma nova senha para concluir.");
+    }
+  }, [location.search]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -55,20 +64,22 @@ export function LoginPage() {
   };
 
   const requestReset = async () => {
-    const response = await api<{ token?: string }>("/api/auth/password-reset/request", {
-      method: "POST",
-      json: { email: resetEmail }
-    });
-    setResetToken(response.token ?? "");
+    setError("");
+    setResetStatus("");
+    await api("/api/auth/password-reset/request", { method: "POST", json: { email: resetEmail } });
+    setResetStatus("Se o email existir, enviaremos instrucoes de redefinicao.");
   };
 
   const confirmReset = async () => {
+    setError("");
     await api("/api/auth/password-reset/confirm", {
       method: "POST",
       json: { token: resetToken, password: newPassword }
     });
     setPassword(newPassword);
-    setError("");
+    setResetToken("");
+    setNewPassword("");
+    setResetStatus("Senha redefinida. Use a nova senha para acessar o painel.");
   };
 
   return (
@@ -125,17 +136,19 @@ export function LoginPage() {
             </form>
           )}
           <div className="mt-6 rounded-md border border-line bg-white/70 p-3">
-            <p className="mb-3 font-mono text-[11px] uppercase text-muted">Reset local de senha</p>
+            <p className="mb-3 font-mono text-[11px] uppercase text-muted">Redefinicao de senha por email</p>
             <div className="space-y-3">
-              <Input value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} />
-              <Button variant="secondary" size="sm" onClick={requestReset}>Gerar token</Button>
+              <Input type="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} placeholder="email cadastrado" />
+              <Button variant="secondary" size="sm" onClick={requestReset}>Enviar instrucoes</Button>
               {resetToken ? (
                 <>
-                  <p className="break-all font-mono text-[11px] text-civic">{resetToken}</p>
-                  <Input placeholder="nova senha" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+                  <Input placeholder="token recebido por email" value={resetToken} onChange={(event) => setResetToken(event.target.value)} />
+                  <Input type="password" placeholder="nova senha" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
                   <Button size="sm" onClick={confirmReset}>Confirmar reset</Button>
                 </>
               ) : null}
+              {!resetToken ? <Input placeholder="colar token manualmente" value={resetToken} onChange={(event) => setResetToken(event.target.value)} /> : null}
+              {resetStatus ? <p className="rounded-md border border-civic/20 bg-civic/10 p-2 text-sm text-civic">{resetStatus}</p> : null}
             </div>
           </div>
         </Panel>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bell, Building2, Check, DatabaseBackup, LockKeyhole, Mail, Palette, Save, Settings2, ShieldCheck } from "lucide-react";
+import { Bell, Building2, Check, DatabaseBackup, LockKeyhole, Mail, Palette, Save, Send, Settings2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { Badge } from "../components/ui/Badge";
@@ -31,6 +31,20 @@ type SectionDefinition = {
   title: string;
   description: string;
   icon: LucideIcon;
+};
+
+type EmailStatus = {
+  enabled: boolean;
+  defaultProfile: string;
+  profiles: Array<{
+    profile: string;
+    provider: string;
+    configured: boolean;
+    from: string | null;
+    host?: string;
+    port?: number;
+    auth: string;
+  }>;
 };
 
 const sectionDefinitions: SectionDefinition[] = [
@@ -76,9 +90,9 @@ const definitions: SettingDefinition[] = [
     section: "notificacoes",
     key: "email",
     label: "Email",
-    description: "Canal preparado para avisos administrativos.",
-    impact: "Configuração preparada; ainda não envia email externo nesta etapa.",
-    status: "prepared",
+    description: "Canal operacional para reset de senha, contato e avisos administrativos.",
+    impact: "Controla o uso do servico de email configurado por ambiente, incluindo Microsoft Graph e SMTP Outlook.",
+    status: "applied",
     control: "toggle",
     defaultValue: "ativo"
   },
@@ -311,10 +325,28 @@ export function SettingsPage() {
   const [activeSection, setActiveSection] = useState(sectionDefinitions[0].id);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<EmailStatus | null>(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [testProfile, setTestProfile] = useState("institutional");
+  const [testingEmail, setTestingEmail] = useState(false);
 
   useEffect(() => {
     setValues(buildValues(settings));
   }, [settings]);
+
+  const loadEmailStatus = async () => {
+    try {
+      const response = await api<{ data: EmailStatus }>("/api/email/status");
+      setEmailStatus(response.data);
+      setTestProfile(response.data.defaultProfile);
+    } catch {
+      setEmailStatus(null);
+    }
+  };
+
+  useEffect(() => {
+    void loadEmailStatus();
+  }, []);
 
   const grouped = useMemo(
     () =>
@@ -364,6 +396,23 @@ export function SettingsPage() {
       setMessage({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível salvar." });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const sendTestEmail = async () => {
+    setTestingEmail(true);
+    setMessage(null);
+    try {
+      await api("/api/email/test", {
+        method: "POST",
+        json: { to: testEmail, profile: testProfile }
+      });
+      setMessage({ tone: "success", text: "Email de teste enviado com sucesso." });
+      await loadEmailStatus();
+    } catch (error) {
+      setMessage({ tone: "error", text: error instanceof Error ? error.message : "Nao foi possivel enviar o email de teste." });
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -561,12 +610,63 @@ export function SettingsPage() {
           </Panel>
 
           <Panel className="p-5">
+            <div className="mb-4 rounded-md border border-line bg-white/70 p-4">
+              <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <p className="font-semibold text-graphite">Servico de email Outlook/Microsoft</p>
+                  <p className="mt-1 text-sm text-muted">
+                    Status real dos perfis usados em reset de senha, contato institucional e avisos administrativos.
+                  </p>
+                </div>
+                <Badge tone={emailStatus?.enabled ? "success" : "warning"}>{emailStatus?.enabled ? "Email ativo" : "Email inativo"}</Badge>
+              </div>
+              {emailStatus ? (
+                <>
+                  <div className="grid gap-3 lg:grid-cols-3">
+                    {emailStatus.profiles.map((profile) => (
+                      <div key={profile.profile} className="rounded-md border border-line bg-[#fdfdfd] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-mono text-xs font-semibold uppercase text-graphite">{profile.profile}</p>
+                          <Badge tone={profile.configured ? "success" : "warning"}>{profile.configured ? "Configurado" : "Pendente"}</Badge>
+                        </div>
+                        <p className="mt-2 text-sm text-muted">{profile.provider.toUpperCase()} · {profile.auth}</p>
+                        <p className="mt-1 truncate font-mono text-xs text-muted">{profile.from ?? "remetente nao configurado"}</p>
+                        {profile.host ? <p className="mt-1 font-mono text-[11px] text-muted">{profile.host}:{profile.port}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_220px_auto] lg:items-end">
+                    <Field label="Email de teste">
+                      <Input type="email" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder="destino@orgao.gov.br" />
+                    </Field>
+                    <Field label="Perfil">
+                      <CustomSelect
+                        value={testProfile}
+                        onChange={setTestProfile}
+                        options={emailStatus.profiles.map((profile) => ({
+                          label: profile.profile === "institutional" ? "Institucional" : "Hotmail",
+                          value: profile.profile
+                        }))}
+                      />
+                    </Field>
+                    <Button type="button" onClick={sendTestEmail} disabled={testingEmail}>
+                      <Send className="h-4 w-4" />
+                      {testingEmail ? "Enviando" : "Enviar teste"}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p className="rounded-md border border-line bg-[#fdfdfd] p-3 text-sm text-muted">
+                  Status disponivel apenas para administradores com sessao ativa.
+                </p>
+              )}
+            </div>
             <div className="grid gap-3 md:grid-cols-3">
               <div className="flex items-start gap-3 rounded-md border border-line bg-white/70 p-3">
                 <Mail className="mt-1 h-4 w-4 text-amber" />
                 <div>
                   <p className="font-semibold text-graphite">Email e WhatsApp</p>
-                  <p className="text-sm text-muted">Permanecem preparados, sem envio externo nesta etapa.</p>
+                  <p className="text-sm text-muted">Email operacional quando o ambiente possui credenciais; WhatsApp segue preparado.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-md border border-line bg-white/70 p-3">

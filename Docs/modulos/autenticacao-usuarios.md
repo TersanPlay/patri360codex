@@ -16,7 +16,7 @@ Controlar acesso ao sistema com sessao segura, perfis de permissao e gestao admi
 - Perfis `ADMIN`, `GESTOR` e `USUARIO`.
 - Rotas protegidas no frontend.
 - RBAC no backend.
-- Reset local de senha com token temporario.
+- Reset de senha por email com token temporario armazenado como hash.
 - MFA TOTP opcional com QR de configuracao.
 - Gestao de usuarios: listar, criar, editar, ativar/desativar, alterar perfil e redefinir senha.
 
@@ -45,4 +45,4 @@ Controlar acesso ao sistema com sessao segura, perfis de permissao e gestao admi
 
 ## Auditoria
 
-Eventos de login, logout, MFA e reset sao registrados no backend.
+Eventos de login, logout, MFA, reset e envio de email sao registrados no backend.

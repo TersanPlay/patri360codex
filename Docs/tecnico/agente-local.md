@@ -23,7 +23,7 @@ npm run agent:once
 npm run agent:stop
 ```
 
-Os comandos acima sao os oficiais e chamam `scripts/patri360-user-agent.mjs` e `scripts/patri360-agent.mjs`. Os arquivos PowerShell antigos permanecem apenas como fallback legado.
+Os comandos acima sao os oficiais e chamam agentes Node multiplataforma em `scripts/*.mjs`. Eles substituem os antigos scripts PowerShell para manter o mesmo fluxo no Windows, Linux e VPS.
 
 ## Criar Usuario Real
 
